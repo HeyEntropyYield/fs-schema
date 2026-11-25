@@ -1,7 +1,6 @@
 import re
 import subprocess
 import sys
-from pathlib import Path
 
 import pytest
 from beartype.roar import BeartypeClawDecorWarning
@@ -16,6 +15,8 @@ from fs_schema import (
     Located,
     Match,
     MismatchErr,
+    Path,
+    PathIsh,
     Schema,
     SchemaRoot,
     __version__,
@@ -40,6 +41,8 @@ def test_public_exports_are_explicit_end_user_api() -> None:
         "Located": Located,
         "Match": Match,
         "MismatchErr": MismatchErr,
+        "Path": Path,
+        "PathIsh": PathIsh,
         "Schema": Schema,
         "SchemaRoot": SchemaRoot,
         "__version__": __version__,

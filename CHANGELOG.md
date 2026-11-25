@@ -2,6 +2,11 @@
 
 API by git tag. Signatures: [reference](https://heyentropyyield.github.io/fs-schema/reference/).
 
+## Unreleased
+
+- `Path` and `PathIsh` are exported. A node is a `PathIsh`, so `Path(days)` is the collection directory. A fixed value has `is_file()`, `is_dir()`, and `node / other` joins a path. Child lookup stays an attribute or `[]`.
+- `relative_path` on a node is another path under that node, with `/` separators. A bound schema and `relative_to` both have it.
+
 ## v0.8.0
 
 `<name>` is an ancestor capture in the same declaration. A nested dict sees it. A named class does not, unless it sets `capture_refs = True`. An inline dict under that class keeps the flag. A class without the flag still fails at its class statement. On that same fmt, `<name>` next to `{name}` is the field again. The values must be equal, and a different spec is allowed when the type matches. `/<` is a literal `<`.

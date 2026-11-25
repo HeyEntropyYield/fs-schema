@@ -1,5 +1,6 @@
 import warnings
 from importlib.metadata import version as _version
+from pathlib import Path as Path
 
 from beartype.claw import beartype_this_package as _beartype_this_package
 from beartype.roar import BeartypeDecorHintPep613DeprecationWarning as _Pep613Warning
@@ -30,6 +31,6 @@ from ._decl import (
     Match as Match,
 )
 from ._schema import Schema as Schema, SchemaRoot as SchemaRoot, xor as xor
-from ._types import Loadable as Loadable, Located as Located
+from ._types import Loadable as Loadable, Located as Located, PathIsh as PathIsh
 
 from . import _create  # noqa: F401  # pyright: ignore[reportUnusedImport]

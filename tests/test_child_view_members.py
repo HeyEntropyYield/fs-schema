@@ -19,6 +19,7 @@ _DUNDERS = frozenset({
     "__next__",
     "__reversed__",
     "__str__",
+    "__truediv__",
 })
 _TYPECHECK = Path(__file__).parent / "typecheck" / "test_child_view.py"
 

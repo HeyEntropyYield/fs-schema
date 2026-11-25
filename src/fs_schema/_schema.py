@@ -107,6 +107,10 @@ _MISSING_DEFAULT: Final = _MissingDefault()
 _Defn_co = TypeVar("_Defn_co", bound=Defn, covariant=True, default=Defn)
 
 
+def _relative_posix(base: Path, other: PathIsh) -> str:
+    return Path(other).relative_to(base).as_posix()
+
+
 ## Runtime values
 
 
@@ -119,6 +123,9 @@ class _Fixed:
     @property
     def path(self) -> SafePath:
         return self._path
+
+    def relative_path(self, other: PathIsh) -> str:
+        return _relative_posix(self.path, other)
 
     def __fspath__(self) -> str:
         return os.fspath(self.path)
@@ -148,6 +155,16 @@ class _Fixed:
 
     def exists(self) -> bool:
         return self.path.exists()
+
+    def is_file(self) -> bool:
+        return self.path.is_file()
+
+    def is_dir(self) -> bool:
+        return self.path.is_dir()
+
+    def __truediv__(self, other: PathIsh) -> Path:
+        # pathlib join. Child lookup stays attribute and []
+        return self.path / other
 
     def link_to(self, target: PathIsh, *, hard: bool = False) -> None:
         link_path(self.path, target, hard=hard)
@@ -245,6 +262,12 @@ class _MatchSeq(Sequence[_M_co], Generic[_M_co]):
         self.scope = scope
         self._matches = tuple(matches)
         self._names = names
+
+    def relative_path(self, other: PathIsh) -> str:
+        return _relative_posix(self.path, other)
+
+    def __fspath__(self) -> str:
+        return os.fspath(self.path)
 
     def _with_matches(self, matches: Sequence[_M_co]) -> Self:
         return type(self)(self.path, matches, self._names, scope=self.scope)
@@ -405,7 +428,11 @@ if TYPE_CHECKING:
 
         def __contains__(self, value: object) -> bool: ...  # Matches, Template
 
-        def __fspath__(self) -> str: ...  # FixedFile, FixedDir, FileMatch, DirMatch
+        def __fspath__(self) -> str: ...  # FixedFile, FixedDir, Matches, Template, FileMatch, DirMatch
+
+        def relative_path(
+            self, other: PathIsh
+        ) -> str: ...  # FixedFile, FixedDir, FileMatch, DirMatch, Matches, Template
 
         def __getattr__(self, name: str) -> "_ChildView": ...  # FixedDir, DirMatch
 
@@ -423,6 +450,8 @@ if TYPE_CHECKING:
 
         @override
         def __str__(self) -> str: ...  # FixedFile, FixedDir, Matches, Template, FileMatch, DirMatch
+
+        def __truediv__(self, other: PathIsh) -> Path: ...  # FixedFile, FixedDir, FileMatch, DirMatch
 
         def copy_to(
             self, dest: PathIsh, *, follow_symlinks: bool = True, clean: bool = False
@@ -445,6 +474,10 @@ if TYPE_CHECKING:
         def get(self, index: int = 0) -> "_ChildView | None": ...  # Matches, Template
 
         def index(self, value: object, start: int = 0, stop: int | None = None) -> int: ...  # Matches, Template
+
+        def is_dir(self) -> bool: ...  # FixedFile, FixedDir, FileMatch, DirMatch
+
+        def is_file(self) -> bool: ...  # FixedFile, FixedDir, FileMatch, DirMatch
 
         def link_to(
             self, target: PathIsh, *, hard: bool = False

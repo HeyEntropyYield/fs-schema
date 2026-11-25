@@ -16,7 +16,7 @@ import fs_schema as fss
 | --- | --- |
 | Schemas | `Schema`, `SchemaRoot`, `Layout` |
 | Declarations | `File`, `Dir`, `FILES`, `xor`, `dt` |
-| Paths and matches | `Located`, `Match`, `exists_opt` |
+| Paths and matches | `Located`, `Match`, `Path`, `PathIsh`, `exists_opt` |
 | Result helpers | `MismatchErr`, `is_mismatch`, `raise_mismatch`, `raise_exn` |
 | Writing | `put`, `link_to`, `copy_to`, `captures`, `create` |
 | Package metadata | `__version__` |
@@ -275,7 +275,7 @@ delivery = fss.raise_mismatch(
 )
 ```
 
-`Schema.bind` takes a path. A string, a `Path`, and any value with `__fspath__` all work, including a schema node. A planned root binds itself.
+`Schema.bind` takes a `PathIsh`: a string, a `Path`, or a node.
 
 ```python
 validated_again = Delivery.bind(delivery)
@@ -283,12 +283,14 @@ planned_delivery = Delivery.relative_to("/srv/incoming/delivery-42")
 validated_from_plan = planned_delivery.bind()
 ```
 
+`planned_delivery.bind()` uses the path from `relative_to`.
+
 Bind checks structure and counts now. Ignores extras.
 
 When several things are wrong, `bind` returns one `MismatchErr` with one line per problem, in declaration order, so `str(err).splitlines()` lists them all. A single problem is a single line. `fast=True` stops at the first and does not look at the rest.
 
 ```text
-Schema.bind(root: str | os.PathLike[str], *, fast=False) -> Self | MismatchErr
+Schema.bind(root: PathIsh, *, fast=False) -> Self | MismatchErr
 SchemaRoot[S].bind(*, fast=False) -> S | MismatchErr
 is_mismatch(x: object) -> TypeIs[MismatchErr]
 raise_mismatch(x: T | MismatchErr) -> T
@@ -298,19 +300,34 @@ raise_mismatch(x: T | MismatchErr) -> T
 
 ### Fixed directories and files
 
-A bound `Schema`, planned `SchemaRoot`, fixed directory, or fixed file
-represents one path and satisfies `Located`. Each works with `os.fspath` and
-APIs that accept `os.PathLike[str]`.
+A bound schema, a planned root, a fixed directory, and a fixed file are each one path.
+`Path(node)` is that path. `.path` is the same `Path`.
 
 ```python
 root_path = delivery.path
 manifest_path = Path(delivery.manifest)
+manifest_rel = delivery.relative_path(delivery.manifest)
+planned_manifest_rel = planned_delivery.relative_path(planned_delivery.manifest)
 request_text = delivery.transfer.request_json.read_text()
 request_exists = delivery.transfer.request_json.exists()
+request_is_file = delivery.transfer.request_json.is_file()
+request_sibling = delivery.transfer.request_json / "extra.txt"
 ```
 
-`Located` promises only `.path` and `__fspath__`. Concrete fixed values also
-have `exists()`. Fixed files add `read_bytes()`, `read_text()`, and `create()`.
+`relative_path` returns the other path under this one, with `/` separators.
+The other path can be a node, a `Path`, or a string.
+A path outside this node raises `ValueError`.
+A planned node has `relative_path` too.
+
+`exists()`, `is_file()`, and `is_dir()` are on a fixed value.
+A fixed file also has `read_text()`, `read_bytes()`, and `create()`.
+
+`node / other` joins and returns a `Path`.
+It does not look up a child. A child is an attribute or `[]`.
+
+`Path` is `pathlib.Path`.
+`PathIsh` is a string, a `Path`, or a node.
+A node is a `PathIsh`. Both names are exported.
 
 Children support attribute access and item lookup. An alias is an attribute.
 So is the disk name, with characters outside `[A-Za-z0-9_]` replaced by `_`.
@@ -329,19 +346,19 @@ Use `exists_opt(path)` when an absent optional node should become `None` rather
 than a missing path. `exists_opt(None)` is `None`.
 
 ```text
-exists_opt(path: str | os.PathLike[str] | None) -> Path | None
+exists_opt(path: PathIsh | None) -> Path | None
 ```
 
 ### Template collections and matches
 
-A template declaration provides a sequence of its current matches. The sequence
-has the parent directory in `.path`, but it is not `Located`. Indexing or
-iteration returns a concrete `Match`, which is `Located` and contains parsed
-captures.
+A template is the matches in one directory.
+`Path(days)` is that directory.
+`days[-1]` is one match: one path, plus the captures from its name.
 
 ```python
 days = delivery.batches.days
 parent_directory = days.path
+same_directory = Path(days)
 latest_day = days[-1]
 day_value = latest_day.kwargs["day"]
 
@@ -364,7 +381,7 @@ lookup for names such as `"items"` that collide with mapping methods.
 | `where(*args, **kwargs)` | Matches whose captures have the positional prefix and named subset |
 | `get(index=0, default=...)` | Safely indexed match, or the supplied default when out of range |
 | `format(*args, **kwargs)` | Planned fixed file or recursively navigable fixed directory (format-backed collections only) |
-| `parse(source)` | Planned member named by `Path(source).name`. A formatted directory passes that name's captures to the child, same as `format`. A file parse does not. `source` may be a basename, a path, or any `__fspath__` value |
+| `parse(source)` | Planned member named by `Path(source).name`. A formatted directory passes that name's captures to the child, same as `format`. A file parse does not. `source` is a `PathIsh`: a basename, a path, or a node |
 
 ```python
 days.where(day=datetime(2026, 9, 10))  # every named constraint
@@ -410,9 +427,11 @@ individual matches are not formattable.
 planned_day = days.format(day=datetime(2026, 9, 11))
 ```
 
-### Public path and match protocols
+### Public path and match types
 
 ```text
+PathIsh = str | os.PathLike[str]
+
 @runtime_checkable
 class Located(Protocol):
     @property
