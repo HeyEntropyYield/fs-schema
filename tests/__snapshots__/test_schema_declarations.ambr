@@ -1,0 +1,4 @@
+# serializer version: 1
+# name: test_a_name_that_will_not_fold_is_a_basename_error
+  "formatted name must be a basename: 'note.txt'"
+# ---

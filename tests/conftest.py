@@ -1,6 +1,5 @@
 # pyright: reportUnusedFunction=false
 import re
-from contextvars import ContextVar
 from pathlib import Path
 from typing import Protocol
 
@@ -9,8 +8,6 @@ import pytest
 import sh
 from scripts import release
 from syrupy.assertion import SnapshotAssertion
-from syrupy.extensions.amber import AmberSnapshotExtension
-from typing_extensions import override
 
 import fs_schema
 
@@ -29,48 +26,31 @@ def refuse_foreign_install(installed: Path, this_src: Path) -> None:
 
 refuse_foreign_install(Path(fs_schema.__file__).resolve(), PROJECT_ROOT / "src" / "fs_schema")
 
-snapshot_root: ContextVar[str] = ContextVar("snapshot_root", default="")
 _MISSING = object()
+_FUNCTION = re.compile(r"<function [^<>]*(?:<[^<>]*>[^<>]*)?>")
+_ADDRESS = re.compile(r" at 0x[0-9a-fA-F]+")
 
 
 class Expect(Protocol):
     def __call__(self, value: object, kind: object = ...) -> None: ...
 
 
-class StablePathExtension(AmberSnapshotExtension):
-    @override
-    def serialize(self, data: object, **kwargs: object) -> str:
-        rendered = str(super().serialize(data, **kwargs))
-        root = snapshot_root.get()
-        if root:
-            rendered = rendered.replace(root, "<root>")
-        rendered = re.sub(r"<function [^<>]*(?:<[^<>]*>[^<>]*)?>", "<function>", rendered)
-        return re.sub(r" at 0x[0-9a-fA-F]+", "", rendered)
+def _plain(value: object, root: str) -> str:
+    text = value if isinstance(value, str) else str(value)
+    return _ADDRESS.sub("", _FUNCTION.sub("<function>", text.replace(root, "<root>")))
 
 
 @pytest.fixture
-def snapshot(snapshot: SnapshotAssertion) -> SnapshotAssertion:
-    return snapshot.use_extension(StablePathExtension)
+def expect(snapshot: SnapshotAssertion, tmp_path: Path) -> Expect:
+    root = str(tmp_path)
 
-
-@pytest.fixture
-def expect(snapshot: SnapshotAssertion) -> Expect:
     def check(value: object, kind: object = _MISSING) -> None:
         if kind is not _MISSING:
             assert isinstance(kind, type)
             assert isinstance(value, kind)
-        if not isinstance(value, str | list | tuple | dict):
-            value = str(value)
-        assert value == snapshot
+        assert _plain(value, root) == snapshot
 
     return check
-
-
-@pytest.fixture(autouse=True)
-def _snapshot_path_root(tmp_path: Path):
-    token = snapshot_root.set(str(tmp_path))
-    yield
-    snapshot_root.reset(token)
 
 
 @pytest.fixture

@@ -2,17 +2,16 @@
 # pyright: reportUnknownMemberType=false, reportUnknownArgumentType=false
 # pyright: reportUnknownVariableType=false, reportArgumentType=false
 # Pins what soft links do today for every filesystem operation. It is a record, not a policy.
-import re
 import shutil
 from pathlib import Path
 from typing import NamedTuple
 
 import pytest
 from pytest_params import params
+from tests.conftest import Expect as E
 
 import fs_schema as fss
 from fs_schema import Dir, File, MismatchErr, Schema, _ops
-from fs_schema import _errmsg as em
 
 
 def _read_text(path: Path) -> str:
@@ -270,14 +269,16 @@ def test_bind_chains_through_a_link_to_a_link(world: World) -> None:
     ("dangling file", "note.txt", "gone", "file"),
     ("dangling directory", "sub", "gone", "directory"),
 ])  # fmt: skip
-def test_bind_rejects_a_wrong_kind_or_dangling_fixed_symlink(world: World, link: str, target: str, kind: str) -> None:
+def test_bind_rejects_a_wrong_kind_or_dangling_fixed_symlink(
+    world: World, link: str, target: str, kind: str, expect: E
+) -> None:
     (world.root / "note.txt").symlink_to(world.real)
     (world.root / "sub").symlink_to(world.real_dir)
     (world.root / link).unlink()
     (world.root / link).symlink_to(_target(world, target))
     err = Tree.bind(world.root)
-    assert isinstance(err, MismatchErr)
-    assert str(err) == em.Bind.expected(kind, world.root / link)
+    expect(err, MismatchErr)
+    assert kind in str(err)
 
 
 def test_bind_treats_an_optional_dangling_symlink_as_absent(world: World) -> None:
@@ -292,11 +293,13 @@ def test_bind_treats_an_optional_dangling_symlink_as_absent(world: World) -> Non
     ("file to directory", "note.txt", "real_dir", "file"),
     ("directory to file", "sub", "real", "directory"),
 ])  # fmt: skip
-def test_bind_rejects_an_optional_symlink_of_the_wrong_kind(world: World, link: str, target: str, kind: str) -> None:
+def test_bind_rejects_an_optional_symlink_of_the_wrong_kind(
+    world: World, link: str, target: str, kind: str, expect: E
+) -> None:
     (world.root / link).symlink_to(_target(world, target))
     err = Loose.bind(world.root)
-    assert isinstance(err, MismatchErr)
-    assert str(err) == em.Bind.expected(kind, world.root / link)
+    expect(err, MismatchErr)
+    assert kind in str(err)
 
 
 def test_bind_file_collection_keeps_live_file_symlinks_only(world: World) -> None:
@@ -321,30 +324,24 @@ def test_bind_directory_collection_keeps_live_directory_symlinks_only(world: Wor
     assert bound.subs[1].inner.read_text() == "inside"
 
 
-def test_bind_directory_collection_member_with_a_dangling_child_mismatches(world: World) -> None:
+def test_bind_directory_collection_member_with_a_dangling_child_mismatches(world: World, expect: E) -> None:
     member = world.root / "one"
     member.mkdir()
     (member / "inner.txt").symlink_to(world.gone)
-    err = Subs.bind(world.root)
-    assert isinstance(err, MismatchErr)
-    assert str(err) == em.Bind.file(member / "inner.txt")
+    expect(Subs.bind(world.root), MismatchErr)
 
 
-def test_bind_names_dangling_symlinks_in_a_count_mismatch(world: World) -> None:
+def test_bind_names_dangling_symlinks_in_a_count_mismatch(world: World, expect: E) -> None:
     (world.root / "b.png").symlink_to(world.gone)
     (world.root / "c.png").symlink_to(world.real_dir)
-    err = NeedPic.bind(world.root)
-    assert isinstance(err, MismatchErr)
-    assert str(err) == em.Bind.count(low=1, high=None, position=0, found=0, dangling=["b.png"], path=world.root)
+    expect(NeedPic.bind(world.root), MismatchErr)
 
 
 @params("points_at", [("real", "real"), ("gone", "gone")])
-def test_bind_rejects_a_root_symlink_that_is_not_a_live_directory(world: World, points_at: str) -> None:
+def test_bind_rejects_a_root_symlink_that_is_not_a_live_directory(world: World, points_at: str, expect: E) -> None:
     link = world.root / "link"
     link.symlink_to(world.real if points_at == "real" else world.gone)
-    err = Inner.bind(link)
-    assert isinstance(err, MismatchErr)
-    assert str(err) == em.Bind.directory(link)
+    expect(Inner.bind(link), MismatchErr)
 
 
 # exists_opt, exists, reading the bound path
@@ -545,20 +542,22 @@ def test_copy_to_writes_into_a_symlinked_dest_parent(world: World) -> None:
     assert (world.real_dir / "copied.txt").read_text() == "body"
 
 
-def test_copy_to_refuses_a_dest_that_is_a_symlink_to_the_source(world: World) -> None:
+def test_copy_to_refuses_a_dest_that_is_a_symlink_to_the_source(world: World, expect: E) -> None:
     dest = world.root / "dest.txt"
     dest.symlink_to(world.real)
-    with pytest.raises(ValueError, match=re.escape(em.Copy.onto(dest))):
+    with pytest.raises(ValueError) as caught:
         fss.copy_to(world.real, dest)
+    expect(caught.value, ValueError)
     assert dest.is_symlink()
     assert world.real.read_text() == "body"
 
 
-def test_copy_to_refuses_a_dest_reached_through_a_symlink_into_the_source(world: World) -> None:
+def test_copy_to_refuses_a_dest_reached_through_a_symlink_into_the_source(world: World, expect: E) -> None:
     inside = world.root / "inside"
     inside.symlink_to(world.real_dir)
-    with pytest.raises(ValueError, match=re.escape(em.Copy.onto(inside / "nested"))):
+    with pytest.raises(ValueError) as caught:
         fss.copy_to(world.real_dir, inside / "nested")
+    expect(caught.value, ValueError)
     assert _kinds(world.real_dir) == {"inner.txt": "file"}
 
 

@@ -7,6 +7,7 @@ from unittest.mock import patch
 import pytest
 from beartype.roar import BeartypeCallHintParamViolation
 from pytest_params import params  # pyright: ignore[reportUnknownVariableType]
+from tests.conftest import Expect as E
 
 import fs_schema
 from fs_schema import MismatchErr, _compile, _decl, _fmt, _schema, _types
@@ -222,7 +223,7 @@ def test_collection_rejects_optional_flag() -> None:
         _decl.File(fmt="{value}", optional=True)  # pyright: ignore[reportCallIssue]
 
 
-def test_a_name_that_will_not_fold_is_a_basename_error() -> None:
+def test_a_name_that_will_not_fold_is_a_basename_error(expect: E) -> None:
     class Note(_schema.Schema):
         schema = {"note": "note.txt"}
 
@@ -233,5 +234,4 @@ def test_a_name_that_will_not_fold_is_a_basename_error() -> None:
         _decl._dir_defn_ctor_uniq_lookups_exn((_decl.File("note.txt"),))
     with patch.object(_compile, "normalize_name", return_value=None):
         error = _compile.schema_ctor_check_defn_shadows(Note)
-    assert isinstance(error, ValueError)
-    assert str(error) == em.Fmt.basename("note.txt")
+    expect(error, ValueError)
