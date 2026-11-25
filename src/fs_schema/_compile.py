@@ -229,15 +229,14 @@ def _dir_defn_exn(
     layouts: list[DirLayout] = []
     child_scope = _extended(scope, node)
     for index, (name, item) in enumerate(entries):
-        if _is_raw_mapping(item):
-            item = _compile_inline_schema_exn(cls, origin, item, child_scope, part=index)
-        if not is_schema_type(item):
-            raise _invalid_schema(cls.__name__, em.Schema.Body.schema_or_dict(key, item))
+        body = _compile_inline_schema_exn(cls, origin, item, child_scope, part=index) if _is_raw_mapping(item) else item
+        if not is_schema_type(body):
+            raise _invalid_schema(cls.__name__, em.Schema.Body.schema_or_dict(key, body))
         # __getattr__ never runs for a name the collection already has
         if name is not None and name in _COLLECTION_ATTRS:
             raise _invalid_schema(cls.__name__, em.Xor.hidden(name))
-        layouts.append(_layout_from_schema_exn(cls.__name__, key, node, item, name=name))
-        for ref_name, ref_spec in item._unbound_refs.items():
+        layouts.append(_layout_from_schema_exn(cls.__name__, key, node, body, name=name))
+        for ref_name, ref_spec in body._unbound_refs.items():
             _check_assign_ref_exn(cls, key, ref_name, ref_spec, child_scope)
     if cls.warn:
         for clash in sorted(unnamed_clashes(layouts)):
@@ -347,10 +346,21 @@ def _compile_local_defns_exn(cls: type[Schema], scope: FieldSpecs) -> tuple[Defn
 # Public annotations on Schema. A subclass may set these. Methods stay protected
 _SCHEMA_ATTRS: Final = frozenset(name for name in Schema.__annotations__ if not name.startswith("_"))
 _CAPTURE_MEMBERS: Final = frozenset(("args", "kwargs"))
-_UNSAFE_SCHEMA_DUNDERS: Final = frozenset(
-    "RootT __delattr__ __fspath__ __getattr__ __getattribute__ __getitem__ __init__ __init_subclass__ "
-    "__iter__ __len__ __new__ __setattr__ __slots__".split()  # pyright: ignore[reportImplicitStringConcatenation]
-)
+_UNSAFE_SCHEMA_DUNDERS: Final = frozenset({
+    "RootT",
+    "__delattr__",
+    "__fspath__",
+    "__getattr__",
+    "__getattribute__",
+    "__getitem__",
+    "__init__",
+    "__init_subclass__",
+    "__iter__",
+    "__len__",
+    "__new__",
+    "__setattr__",
+    "__slots__",
+})
 
 
 def schema_ctor_check_bases(class_name: str, bases: tuple[type[object], ...]) -> Exception | None:
@@ -367,7 +377,7 @@ def schema_ctor_check_class(cls: type[Schema]) -> Exception | None:
         name for ancestor in cls.__mro__[1:] for name in ancestor.__dict__ if not name.startswith("__")
     } - _SCHEMA_ATTRS
     if unsafe := cls.__dict__.keys() & (inherited_members | _CAPTURE_MEMBERS | _UNSAFE_SCHEMA_DUNDERS):
-        return TypeError(em.Schema.override(cls.__name__, sorted(unsafe)[0]))
+        return TypeError(em.Schema.override(cls.__name__, min(unsafe)))
     return None
 
 

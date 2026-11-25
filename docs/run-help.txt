@@ -4,7 +4,7 @@ Dev:
   ./run.sh pretty / check / tests
   ./run.sh docs:serve
 
-Lock: edit pyproject.toml, then ./run.sh uv:lock
+Lock: edit pyproject.in.toml, then ./run.sh uv:lock
 MRE: ./run.sh docker:check / docker:test
 
 Commands:
@@ -18,8 +18,10 @@ Commands:
   setup:check-installs         Checks all host deps present
  Dep management
   uv:venv:sync                 Sync .venv from uv.lock (no resolve)
-  uv:lock                      Write uv.lock. Edit pyproject.toml by hand first (no uv add)
+  uv:lock                      Write uv.lock from pyproject.in.toml (no uv add)
   uv:lock:bootstrap            Re-create uv.lock from scratch, ignore current pins
+  pkg:upgrades                 Outdated packages. free ignores ranges. restricted keeps them
+  pkg:histogram                Complexity chart. No args charts the tree. Paths list functions
  Dev: checks
   lint                         ruff check + shellcheck + ascii
   typecheck                    basedpyright

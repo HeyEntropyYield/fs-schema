@@ -1,3 +1,6 @@
+# pyproject.toml is generated. Never edit it by hand.
+# A list in this file replaces the base list.
+
 [project]
 name = "fs-schema"
 version = "0.8.0"
@@ -41,40 +44,17 @@ toml = ["mashumaro[toml]>=3.11"]
 msgpack = ["mashumaro[msgpack]>=3.11"]
 
 [dependency-groups]
-dev = [
-  "basedpyright",
-  "beartype",
-  "check-wheel-contents",
-  "covdefaults",
-  "coverage",
+test_deps = [
   "docopt", # docopt2 ? -ng ?
   "glom",
   "httpx",
   "mashumaro[orjson]>=3.11",
   "packaging",
-  "pre-commit",
-  "pytest>=9",
-  "pytest-check",
-  "pytest-cov",
-  "pytest-fast-first",
-  "pytest-params",
-  "pytest-skip-slow",
-  "pytest-sugar",
-  "ruff",
   "sh>=2",
-  "syrupy",
-  "tomli",
-  "tomli_w",
-  "tox",
-  "tox-uv",
-  "twine",
-  "zensical>=0.0.59",
 ]
 
 [tool.uv]
-required-version = ">=0.11.15,<0.14"
-default-groups = ["dev"]
-cache-keys = [{ file = "pyproject.toml" }, { git = { commit = true, tags = true } }]
+default-groups = ["dev", "test_deps", "doc_deps", "ci_deps"]
 
 [tool.uv.build-backend]
 source-include = ["tests/**", "docs/**", "zensical.toml"]
@@ -86,7 +66,7 @@ publish-url = "https://test.pypi.org/legacy/"
 explicit = true
 
 [build-system]
-requires = ["uv_build>=0.11.15,<0.14"]
+requires = ["uv_build>=0.11.15"]
 build-backend = "uv_build"
 
 [project.urls]
@@ -97,26 +77,27 @@ Issues = "https://github.com/HeyEntropyYield/fs-schema/issues"
 # Site config lives in zensical.toml - zensical does not read [tool.*] here.
 
 [tool.ruff]
-line-length = 120
-target-version = "py310"
 src = ["src", "tests", "examples", "scripts"]
 include = ["pyproject.toml", "src/**/*.py", "tests/**/*.py", "examples/**/*.py", "scripts/**/*.py"]
 
-[tool.ruff.format]
-preview = true
-
-[tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "RUF"]
-ignore = ["RUF012", "E501"] # `# fmt: skip` keeps a line long on purpose
-per-file-ignores = { "src/fs_schema/__init__.py" = ["E402", "I001"] }
+# Drop a code here when the cited reason is gone.
+[tool.ruff.lint.per-file-ignores]
+# schema = {} is the declaration. The class rebinds that dict before any write
+"src/**/*.py" = ["RUF012"]
+"examples/**/*.py" = ["RUF012", "PLR2004", "DTZ001"]
+# naive datetime is the format until a zone policy exists. A test number is the value
+"tests/**/*.py" = ["RUF012", "PLR2004", "DTZ001", "DTZ005"]
+"scripts/release.py" = ["PLR0911", "PLR0913"]
+# size caps. Split the function when it is next edited
+"src/fs_schema/_bind.py" = ["PLR0913"]
+"src/fs_schema/_compile.py" = ["PLR0912", "PLR0913", "PLR0915", "C901"]
+"src/fs_schema/_decl.py" = ["C901"]
+"src/fs_schema/_errmsg.py" = ["PLR0913"]
+"tests/test_parent_capture.py" = ["PLR0915"]
+"tests/typecheck/test_runtime_shapes.py" = ["PLR0915"]
 
 [tool.basedpyright]
-pythonVersion = "3.10"
-pythonPlatform = "All"
-typeCheckingMode = "all"
 include = ["src", "tests", "examples", "scripts"]
-exclude = ["**/__pycache__", "**/.venv", "dist", ".tox"]
-reportMissingTypeStubs = "none"
 
 [[tool.basedpyright.executionEnvironments]]
 root = "src"
@@ -155,8 +136,6 @@ reportUnusedCallResult = "none"
 # https://hynek.me/articles/testing-packaging/
 # https://docs.pytest.org/en/latest/explanation/goodpractices.html
 [tool.pytest]
-minversion = "9.0"
-testpaths = ["tests"]
 pythonpath = [".", "examples"]
 addopts = [
   "-v",
@@ -168,7 +147,7 @@ addopts = [
   "--no-cov-on-fail",
   "--cov-report=term-missing",
 ]
-strict = true
+# a list replaces the base list, so "error" repeats
 filterwarnings = [
   # error is the fallback. Later lines are checked first
   # beartype: already ignored in fs_schema. pytest checks this list first
@@ -186,19 +165,12 @@ filterwarnings = [
 ]
 
 [tool.coverage.run]
-branch = true
 parallel = true
 source = ["fs_schema", "tests", "scripts", "examples"]
 omit = ["tests/typecheck/*"]
-plugins = ["covdefaults"]
 
 [tool.coverage.paths]
 source = ["src/", "*/site-packages/"]
-
-[tool.coverage.report]
-# Start with the measured release baseline; raise it as coverage improves.
-fail_under = 100
-skip_covered = true
 
 # env_list fallback; GHA matrix comes from package classifiers (baipp).
 # Coverage measured on oldest + newest only (Hynek: not every interpreter).
@@ -212,7 +184,7 @@ skip_missing_interpreters = true
 description = "pytest against the built wheel, not the checkout"
 runner = "uv-venv-lock-runner"
 package = "wheel"
-dependency_groups = ["dev"]
+dependency_groups = ["dev", "test_deps"]
 set_env = { COVERAGE_FILE = "{tox_root}{/}.coverage.{env_name}" }
 commands = [
   ["python", "-I", "-m", "pytest", "--no-cov", { replace = "posargs", default = ["tests"], extend = true }],
@@ -234,7 +206,7 @@ commands = [
 description = "sdist/wheel metadata (local; GHA uses baipp)"
 runner = "uv-venv-lock-runner"
 skip_install = true
-dependency_groups = ["dev"]
+dependency_groups = ["ci_deps"]
 commands = [
   ["uv", "build", "--no-sources", "--out-dir", "{env_tmp_dir}"],
   ["twine", "check", "{env_tmp_dir}{/}*"],

@@ -9,7 +9,9 @@
 !/Dockerfile
 !/LICENSE
 !/README.md
-!/pyproject.toml
+!/pyproject.base.toml
+!/pyproject.in.toml
+!/pyproject.ruff-audit.toml
 !/run.sh
 !/uv.lock
 !/zensical.toml

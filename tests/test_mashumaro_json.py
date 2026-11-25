@@ -20,14 +20,14 @@ def _block(module: str, message: str):
 
     def fake(
         name: str,
-        globals: dict[str, object] | None = None,
-        locals: dict[str, object] | None = None,
+        global_ns: dict[str, object] | None = None,
+        local_ns: dict[str, object] | None = None,
         fromlist: tuple[str, ...] = (),
         level: int = 0,
     ) -> object:
         if name == module:
             raise ModuleNotFoundError(message, name=module.split(".", 1)[0])
-        return real(name, globals, locals, fromlist, level)
+        return real(name, global_ns, local_ns, fromlist, level)
 
     return fake
 

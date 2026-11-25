@@ -1,6 +1,6 @@
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timezone
 from decimal import Decimal
 from functools import partial
 from typing import Final, TypeAlias, cast
@@ -125,14 +125,14 @@ def _sample_exn(converter: object) -> _Field:
             # strf_date_convert parses one rendered spec into date, time, or datetime
             spec = cast(str, cast(Mapping[str, object], keys)["type"])
             try:
-                return _call(cast(object, converter), datetime(2001, 2, 3, 4, 5, 6).strftime(spec))
+                return _call(cast(object, converter), datetime(2001, 2, 3, 4, 5, 6, tzinfo=timezone.utc).strftime(spec))
             except ValueError as error:
                 raise TypeError(em.Fmt.value(spec)) from error
         case partial(func=func, keywords=keys) if func is _LIB.date_convert:
             # date_convert needs a regex match. A date group selects datetime
             names = cast(Mapping[str, object], keys)
             if any(names.get(name) is not None for name in _DATE_CONVERT_DATETIME):
-                return datetime(2001, 2, 3)
+                return datetime(2001, 2, 3, tzinfo=timezone.utc)
             return time.min
         case partial(func=func):
             raise TypeError(em.Fmt.value(type(func).__name__))

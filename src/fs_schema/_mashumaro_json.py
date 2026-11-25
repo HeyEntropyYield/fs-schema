@@ -31,20 +31,20 @@ class _Decoder(Protocol[_T_co]):
 
 def _json_codecs_exn(model: type[_T]) -> tuple[_Encoder[_T], _Decoder[_T]]:
     try:
-        from mashumaro.codecs.json import JSONDecoder, JSONEncoder
+        from mashumaro.codecs.json import JSONDecoder, JSONEncoder  # noqa: PLC0415  optional extra
     except ModuleNotFoundError as error:
         if error.name == "mashumaro":
             raise TypeError(em.Json.EXTRA) from error
         raise
 
     try:
-        import orjson
+        import orjson  # noqa: PLC0415  optional extra
     except ModuleNotFoundError as error:
         if error.name != "orjson":
             raise
         encoder, decoder = JSONEncoder(model), JSONDecoder(model)
     else:
-        from mashumaro.codecs.orjson import ORJSONDecoder, ORJSONEncoder
+        from mashumaro.codecs.orjson import ORJSONDecoder, ORJSONEncoder  # noqa: PLC0415  optional extra
 
         _ = orjson
         encoder, decoder = ORJSONEncoder(model), ORJSONDecoder(model)

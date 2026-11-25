@@ -11,6 +11,7 @@ from typing import Any
 import httpx
 import pytest
 from packaging.version import Version
+from scripts import release as release_mod
 from scripts.release import (
     SMOKE,
     ZERO_SHA,
@@ -57,7 +58,8 @@ def _error(match: str, fn: Callable[..., object], *args: object, **kwargs: objec
 
 
 def _write_version_files(path: Path, version: str) -> None:
-    (path / "pyproject.toml").write_text(f'[project]\nname = "sample"\nversion = "{version}"\n')
+    body = f'[project]\nname = "sample"\nversion = "{version}"\n'
+    (path / "pyproject.in.toml").write_text(body)
     (path / "uv.lock").write_text(
         f'''version = 1
 revision = 3
@@ -80,7 +82,7 @@ def _commit(git: Git, subject: str, *files: str) -> str:
 def release_repo(git_repo: tuple[Path, Git]) -> tuple[Path, Git]:
     repo, git_cmd = git_repo
     _write_version_files(repo, "1.0")
-    _commit(git_cmd, "Initial package", "pyproject.toml", "uv.lock")
+    _commit(git_cmd, "Initial package", "pyproject.in.toml", "uv.lock")
     return repo, git_cmd
 
 
@@ -121,16 +123,16 @@ def test_run_process_includes_stderr() -> None:
 
 def test_version_metadata_requires_lockfile_agreement(release_repo: tuple[Path, Git]) -> None:
     repo, _ = release_repo
-    assert check_version_metadata(repo / "pyproject.toml", repo / "uv.lock") == Version("1.0")
+    assert check_version_metadata(repo / "pyproject.in.toml", repo / "uv.lock") == Version("1.0")
     (repo / "uv.lock").write_text('version = 1\n[[package]]\nname = "sample"\nversion = "1.1"\n')
-    _error("!= lock", check_version_metadata, repo / "pyproject.toml", repo / "uv.lock")
+    _error("!= lock", check_version_metadata, repo / "pyproject.in.toml", repo / "uv.lock")
 
 
 def test_check_commit_requires_exact_subject_and_only_version_files(release_repo: tuple[Path, Git]) -> None:
     repo, git_cmd = release_repo
     _write_version_files(repo, "1.1rc1")
     (repo / "extra.txt").write_text("extra")
-    git_cmd("add", "pyproject.toml", "uv.lock")
+    git_cmd("add", "pyproject.in.toml", "uv.lock")
 
     _error(r"subject 'Release candidate' != 'v1\.1rc1'", check_commit, "Release candidate", root=repo)
     assert check_commit("v1.1rc1", root=repo) == Version("1.1rc1")
@@ -143,17 +145,51 @@ def test_check_commit_lock_mismatch(release_repo: tuple[Path, Git]) -> None:
     repo, git_cmd = release_repo
     _write_version_files(repo, "1.1")
     (repo / "uv.lock").write_text('version = 1\n[[package]]\nname = "sample"\nversion = "1.0"\n')
-    git_cmd("add", "pyproject.toml", "uv.lock")
+    git_cmd("add", "pyproject.in.toml", "uv.lock")
     _error("!= lock", check_commit, "v1.1", root=repo)
 
 
 def test_check_commit_unreadable_head(release_repo: tuple[Path, Git]) -> None:
     repo, git_cmd = release_repo
-    (repo / "pyproject.toml").write_text("not toml [[[\n")
-    _commit(git_cmd, "break metadata", "pyproject.toml")
+    (repo / "pyproject.in.toml").write_text("not toml [[[\n")
+    _commit(git_cmd, "break metadata", "pyproject.in.toml")
     _write_version_files(repo, "1.1")
-    git_cmd("add", "pyproject.toml", "uv.lock")
+    git_cmd("add", "pyproject.in.toml", "uv.lock")
     assert check_commit("v1.1", root=repo) == Version("1.1")
+
+
+def test_check_commit_keeps_the_version_when_the_project_file_moves(git_repo: tuple[Path, Git]) -> None:
+    repo, git_cmd = git_repo
+    body = '[project]\nname = "sample"\nversion = "1.0"\n'
+    lock = """version = 1
+revision = 3
+requires-python = ">=3.10"
+
+[[package]]
+name = "sample"
+version = "1.0"
+"""
+    (repo / "pyproject.toml").write_text(body)
+    (repo / "uv.lock").write_text(lock)
+    _commit(git_cmd, "Initial package", "pyproject.toml", "uv.lock")
+    (repo / "pyproject.in.toml").write_text(body)
+    (repo / "pyproject.toml").unlink()
+    (repo / "note.txt").write_text("note")
+    git_cmd("add", "-A")
+    assert check_commit("Move the project file", root=repo) == Version("1.0")
+
+
+def test_check_commit_sees_a_bump_from_the_legacy_project_file(git_repo: tuple[Path, Git]) -> None:
+    repo, git_cmd = git_repo
+    (repo / "pyproject.toml").write_text('[project]\nname = "sample"\nversion = "1.0"\n')
+    (repo / "uv.lock").write_text(
+        'version = 1\nrevision = 3\nrequires-python = ">=3.10"\n\n[[package]]\nname = "sample"\nversion = "1.0"\n'
+    )
+    _commit(git_cmd, "Initial package", "pyproject.toml", "uv.lock")
+    (repo / "pyproject.toml").unlink()
+    _write_version_files(repo, "1.1")
+    git_cmd("add", "-A")
+    _error(r"subject 'Move the project file' != 'v1\.1'", check_commit, "Move the project file", root=repo)
 
 
 def test_check_commit_rejects_version_subject_without_bump(release_repo: tuple[Path, Git]) -> None:
@@ -164,7 +200,7 @@ def test_check_commit_rejects_version_subject_without_bump(release_repo: tuple[P
 def test_check_ref_and_tag_require_matching_version_commit(release_repo: tuple[Path, Git]) -> None:
     repo, git_cmd = release_repo
     _write_version_files(repo, "1.1")
-    release_head = _commit(git_cmd, "v1.1", "pyproject.toml", "uv.lock")
+    release_head = _commit(git_cmd, "v1.1", "pyproject.in.toml", "uv.lock")
     assert check_ref(root=repo, require_release=True) == Version("1.1")
 
     git_cmd("tag", "-a", "v1.1", "-m", "v1.1")
@@ -192,8 +228,6 @@ def test_check_range_validates_each_new_commit(release_repo: tuple[Path, Git], m
         return original(ref, root=repo)
 
     monkeypatch.setattr("scripts.release.check_ref", check)
-    from scripts import release as release_mod
-
     assert release_mod.check_range(base, second, root=repo) == (first, second)
     assert checked == [first, second]
 
@@ -220,7 +254,7 @@ def test_check_range_unrelated_base_checks_head_only(release_repo: tuple[Path, G
 def test_check_tag_requires_annotated_matching_annotation(release_repo: tuple[Path, Git]) -> None:
     repo, git_cmd = release_repo
     _write_version_files(repo, "1.1")
-    _commit(git_cmd, "v1.1", "pyproject.toml", "uv.lock")
+    _commit(git_cmd, "v1.1", "pyproject.in.toml", "uv.lock")
 
     git_cmd("tag", "v1.1")
     _error("not annotated", check_tag, "v1.1", root=repo)
@@ -239,7 +273,7 @@ def test_check_tag_requires_annotated_matching_annotation(release_repo: tuple[Pa
 def test_check_tag_other_commit(release_repo: tuple[Path, Git]) -> None:
     repo, git_cmd = release_repo
     _write_version_files(repo, "1.1")
-    version_commit = _commit(git_cmd, "v1.1", "pyproject.toml", "uv.lock")
+    version_commit = _commit(git_cmd, "v1.1", "pyproject.in.toml", "uv.lock")
     (repo / "extra.txt").write_text("later")
     later = _commit(git_cmd, "later", "extra.txt")
     git_cmd("tag", "v1.1", later)
@@ -250,14 +284,14 @@ def test_check_ref_lock_mismatch(release_repo: tuple[Path, Git]) -> None:
     repo, git_cmd = release_repo
     _write_version_files(repo, "1.1")
     (repo / "uv.lock").write_text('version = 1\n[[package]]\nname = "sample"\nversion = "1.0"\n')
-    _commit(git_cmd, "v1.1", "pyproject.toml", "uv.lock")
+    _commit(git_cmd, "v1.1", "pyproject.in.toml", "uv.lock")
     _error("!= lock", check_ref, root=repo)
 
 
 def test_check_tag_missing_local_tag(release_repo: tuple[Path, Git]) -> None:
     repo, git_cmd = release_repo
     _write_version_files(repo, "1.1")
-    _commit(git_cmd, "v1.1", "pyproject.toml", "uv.lock")
+    _commit(git_cmd, "v1.1", "pyproject.in.toml", "uv.lock")
     _error("no tag", check_tag, "v1.1", root=repo)
 
 
@@ -272,7 +306,7 @@ def test_check_ref_allows_merge_of_existing_version_commit(release_repo: tuple[P
     repo, git_cmd = release_repo
     git_cmd("checkout", "-q", "-b", "release")
     _write_version_files(repo, "1.1")
-    _commit(git_cmd, "v1.1", "pyproject.toml", "uv.lock")
+    _commit(git_cmd, "v1.1", "pyproject.in.toml", "uv.lock")
     git_cmd("checkout", "-q", "master")
     (repo / "main.txt").write_text("main")
     _commit(git_cmd, "Main work", "main.txt")
@@ -294,7 +328,7 @@ def test_check_ref_allows_merge_of_existing_version_commit(release_repo: tuple[P
 def test_check_ref_rejects_misnamed_version_commit(release_repo: tuple[Path, Git]) -> None:
     repo, git_cmd = release_repo
     _write_version_files(repo, "1.1")
-    _commit(git_cmd, "Forgot release subject", "pyproject.toml", "uv.lock")
+    _commit(git_cmd, "Forgot release subject", "pyproject.in.toml", "uv.lock")
     _error(r"subject 'Forgot release subject' != 'v1\.1'", check_ref, root=repo)
 
 
@@ -302,7 +336,7 @@ def test_check_ref_rejects_version_commit_with_extra_files(release_repo: tuple[P
     repo, git_cmd = release_repo
     _write_version_files(repo, "1.1")
     (repo / "extra.txt").write_text("extra")
-    _commit(git_cmd, "v1.1", "pyproject.toml", "uv.lock", "extra.txt")
+    _commit(git_cmd, "v1.1", "pyproject.in.toml", "uv.lock", "extra.txt")
     _error("change", check_ref, root=repo)
 
 

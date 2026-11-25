@@ -71,7 +71,7 @@ class Node:
     min: int = attr_field(default=1)
     max: int | None = attr_field(default=None)
     # "" is stored as None. A stored alias is an identifier
-    alias: str | None = attr_field(default=None, converter=lambda a: a if a else None)  # pyright: ignore[reportAny]
+    alias: str | None = attr_field(default=None, converter=lambda a: a or None)  # pyright: ignore[reportAny]
     optional: bool = attr_field(default=False, eq=False, repr=False)
     sort: SortFn | None = attr_field(default=None)
     sort_rev: bool = attr_field(default=False)

@@ -86,7 +86,7 @@ def test_readme_schema_declarations_construct() -> None:
     source = _python_from(PROJECT_ROOT / "README.md")
     declaration = source[: source.index("download =")]
     namespace = {"__name__": "readme_smoke"}
-    exec(compile(declaration, "README.md", "exec"), namespace)
+    exec(compile(declaration, "README.md", "exec"), namespace)  # noqa: S102  readme example
 
 
 def test_embedded_quickstart_runs_end_to_end(tmp_path: Path) -> None:
@@ -155,7 +155,7 @@ _BRANCHES = "on:\n\tpush:\n\t\tbranches: [master]\n"
   ("unwatched", '--8<-- "README.md"\n', "[project]\nwatch = []\n", _PATHS, True, r"zensical\.toml watch"),
   ("unlisted", '--8<-- "README.md"\n', '[project]\nwatch = ["README.md"]\n', _PATHS, True, r"docs\.yml paths missing"),
 ])  # fmt: skip
-def test_require_fresh_rejects(
+def test_require_fresh_rejects(  # noqa: PLR0913, PLR0917  param row plus tmp_path
     tmp_path: Path, page: str, zensical: str, workflow: str | None, readme: bool, match: str
 ) -> None:
     _mini_docs(tmp_path, page, zensical=zensical)

@@ -43,7 +43,7 @@ Dev:
   ./run.sh pretty / check / tests
   ./run.sh docs:serve
 
-Lock: edit pyproject.toml, then ./run.sh uv:lock
+Lock: edit pyproject.in.toml, then ./run.sh uv:lock
 MRE: ./run.sh docker:check / docker:test
 
 Commands:
@@ -126,7 +126,12 @@ setup:check-installs(){
 # @describe Sync .venv from uv.lock (no resolve)
 uv:venv:sync(){ uv sync --locked "$@" || return $?; }
 
-# @describe Write uv.lock. Edit pyproject.toml by hand first (no uv add)
+_pyproject(){
+  uv run --no-project --with tomli --with tomli-w --python "$DEFAULT_PYTHON" \
+    python "$ROOT_DIR/scripts/pyproject_merge.py" || return $?
+}
+
+# @describe Write uv.lock from pyproject.in.toml (no uv add)
 # @option -U --upgrade              Upgrade all packages
 # @option --upgrade-package <spec>  One pkg, or pkg==ver
 # @arg rest~ extra uv lock args
@@ -139,6 +144,17 @@ uv:lock:bootstrap(){
   uv lock "$@" || return $?
 }
 
+# @describe Outdated packages. free ignores ranges. restricted keeps them
+# @arg mode! free or restricted
+pkg:upgrades(){ "$ROOT_DIR/scripts/print-upgrades.sh" "${1:?}" || return $?; }
+
+# @describe Complexity chart. No args charts the tree. Paths list functions
+# @arg rest~ files or directories
+pkg:histogram(){
+  _need_venv || return $?
+  "$ROOT_DIR/scripts/histogram.sh" "$@" || return $?
+}
+
 ## Dev: checks
 
 # @describe ruff check + shellcheck + ascii
@@ -146,7 +162,7 @@ lint(){
   _need_venv || return $?
   ruff check src tests examples scripts "$@" || return $?
   _need_shellcheck || return $?
-  shellcheck -x "$ROOT_DIR/run.sh" "$ROOT_DIR/scripts/beartype" "$ROOT_DIR/scripts/ascii.sh" || return $?
+  shellcheck -x "$ROOT_DIR/run.sh" "$ROOT_DIR"/scripts/*.sh "$ROOT_DIR"/scripts/beartype || return $?
   "$ROOT_DIR/scripts/ascii.sh" || return $?
 }
 
@@ -202,10 +218,13 @@ docs:_deploy(){ _workflow_local docs.yml "$@" || return $?; }
 pkg:bump(){
   _require_clean || return $?
   [ $# -eq 1 ] || { : "usage: ./run.sh pkg:bump VERSION"; return 2; }
-  uv version "$1" || return $?
-  git add pyproject.toml uv.lock || return $?
-  git commit -m "v$(uv version --short)" && return 0
-  printf 'fix errors and commit: git commit -m "v$(uv version --short)"\n'
+  local version="$1" file="$ROOT_DIR/pyproject.in.toml" subject
+  grep -q '^version = "' "$file" || { echo "version line missing in pyproject.in.toml" >&2; return 1; }
+  sed -i "s/^version = \".*\"/version = \"${version}\"/" "$file"
+  _pyproject && uv lock && git add pyproject.in.toml uv.lock || return $?
+  subject="v$(uv version --short)"
+  git commit -m "$subject" && return 0
+  printf 'fix errors and commit: git commit -m "%s"\n' "$subject"
   return 1
 }
 
@@ -663,10 +682,12 @@ if ! (return 0 2>/dev/null); then
   exec {__xtrace_fd}> >(grep -vF -e 'local -' -e 'set +x' >&2)
   BASH_XTRACEFD=$__xtrace_fd
   PS4=$__PS4
+  if [[ "${1:-}" == "-h" || "${1:-}" == "--help" || "${1:-}" == "help" ]]; then
+    shift; help "$@"; exit $?
+  fi
+  _pyproject || exit $?
   if [ $# -eq 0 ]; then
     main; exit $?
-  elif [[ "$1" == "-h" || "$1" == "--help" || "$1" == "help" ]]; then
-    shift; help "$@"; exit $?
   else
     ARGS=$(echo "$*" | _chain_ats)
   fi

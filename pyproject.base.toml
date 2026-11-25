@@ -1,0 +1,106 @@
+[dependency-groups]
+dev = [
+  "basedpyright",
+  "beartype",
+  "complexipy>=8.3",
+  "covdefaults",
+  "coverage",
+  "pre-commit",
+  "pytest>=9",
+  "pytest-check",
+  "pytest-cov",
+  "pytest-fast-first",
+  "pytest-params",
+  "pytest-skip-slow",
+  "pytest-sugar",
+  "radon>=6",
+  "ruff",
+  "syrupy",
+  "tomli",
+  "tomli_w",
+]
+ci_deps = [
+  "check-wheel-contents",
+  "tox",
+  "tox-uv",
+  "twine",
+]
+doc_deps = [
+  "zensical>=0.0.59",
+]
+
+[tool.uv]
+required-version = ">=0.11.15"
+default-groups = ["dev"]
+cache-keys = [{ file = "pyproject.toml" }, { git = { commit = true, tags = true } }]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.format]
+preview = true
+
+[tool.ruff.lint]
+select = [
+  "F", # undefined names, unused imports
+  "E", # pycodestyle errors
+  "B", # likely bugs
+  "BLE", # blind except
+  "UP", # old syntax
+  "FURB", # old calls
+  "S", # security
+  "SIM", # simpler equivalent
+  "C4", # comprehensions
+  "RET", # return
+  "PIE", # pointless code
+  "RUF", # ruff-specific
+  "LOG", "G", # logging
+  "PERF", # slower code
+  "PL", # pylint
+  "A", # shadowing a builtin
+  "C90", # mccabe, same number as radon
+  "DTZ", # naive datetimes
+  "EXE", # shebang without the executable bit
+  "I", # import order
+]
+ignore = [
+  "S101", # assert is intentional
+  "E501", # line length is ruff format
+  "BLE001", # try is a last catch, a foreign call, or a graceful return
+  "S603", # subprocess argv is ours; shell=True stays S602
+  "S607", # PATH and the binaries belong to the image
+  "E701", # one statement per line is ruff format
+  "E702", # fmt:skip is the one-line statement
+]
+
+[tool.ruff.lint.flake8-builtins]
+# common var names; use via builtins.X
+builtins-ignorelist = ["compile", "dir", "filter", "help", "id", "input", "len", "map", "max", "min", "slice", "sum"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10 # ruff lists a function over this cap
+
+[tool.pytest]
+minversion = "9.0"
+testpaths = ["tests"]
+strict = true
+# warnings are errors. A project list replaces this one, so it must repeat "error"
+filterwarnings = [
+  "error",
+]
+
+[tool.coverage.run]
+branch = true
+plugins = ["covdefaults"]
+
+[tool.coverage.report]
+fail_under = 100
+skip_covered = true
+
+[tool.basedpyright]
+pythonVersion = "3.10"
+pythonPlatform = "All"
+typeCheckingMode = "all"
+reportMissingTypeStubs = "none"
+exclude = ["**/__pycache__", "**/.venv", "dist", ".tox"]

@@ -257,8 +257,6 @@ def test_directory_match_carries_its_defn_and_captures(tmp_path: Path) -> None:
 
 
 def test_schema_ordinary_construction_has_fixed_directory_protocol(tmp_path: Path) -> None:
-    from fs_schema._schema import Schema
-
     class Concrete(Schema):
         pass
 

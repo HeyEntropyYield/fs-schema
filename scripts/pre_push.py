@@ -27,8 +27,8 @@ class PushUpdate(NamedTuple):
 
 def parse_update(line: str) -> PushUpdate:
     fields = line.split()
-    if len(fields) != 4:
-        raise ReleaseError(f"want 4 fields, got {len(fields)}")
+    if len(fields) != len(PushUpdate._fields):
+        raise ReleaseError(f"want {len(PushUpdate._fields)} fields, got {len(fields)}")
     return PushUpdate(*fields)
 
 

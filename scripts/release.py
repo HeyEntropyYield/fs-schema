@@ -39,13 +39,16 @@ else:
 
 REPO = Path(__file__).resolve().parents[1]
 PROJECT_ROOT = REPO
-PYPROJECT = REPO / "pyproject.toml"
+PROJECT_FILE = "pyproject.in.toml"
+PYPROJECT = REPO / PROJECT_FILE
 LOCKFILE = REPO / "uv.lock"
 SMOKE = REPO / "examples" / "smoke.py"
 CHANGELOG = REPO / "CHANGELOG.md"
-VERSION_PATHS = {"pyproject.toml", "uv.lock"}
+VERSION_PATHS = {PROJECT_FILE, "uv.lock"}
 VERSION_SUBJECT = re.compile(r"^v\d")
 ZERO_SHA = "0" * 40
+_NOT_FOUND = 404
+_BAD_REQUEST = 400
 INDEXES = {
     "pypi": ("https://pypi.org/pypi/{name}/json", "https://pypi.org/simple/"),
     "testpypi": ("https://test.pypi.org/pypi/{name}/json", "https://test.pypi.org/simple/"),
@@ -165,7 +168,13 @@ def _require_version_commit(
 
 
 def _metadata_at(ref: str, *, root: Path) -> tuple[str, Version]:
-    return parse_project_metadata(git(root, "show", f"{ref}:pyproject.toml"), f"{ref}:pyproject.toml")
+    # A parent from before the split still stores the version in pyproject.toml
+    spec = f"{ref}:{PROJECT_FILE}"
+    try:
+        return parse_project_metadata(git(root, "show", spec), spec)
+    except ReleaseError:
+        legacy = f"{ref}:pyproject.toml"
+        return parse_project_metadata(git(root, "show", legacy), legacy)
 
 
 def _lock_at(ref: str, name: str, *, root: Path) -> Version:
@@ -173,7 +182,7 @@ def _lock_at(ref: str, name: str, *, root: Path) -> Version:
 
 
 def check_commit(subject: str, *, root: Path = PROJECT_ROOT) -> Version:
-    name, version = parse_project_metadata(git(root, "show", ":pyproject.toml"), ":pyproject.toml")
+    name, version = parse_project_metadata(git(root, "show", f":{PROJECT_FILE}"), f":{PROJECT_FILE}")
     locked = parse_lock_version(git(root, "show", ":uv.lock"), name, ":uv.lock")
     if locked != version:
         raise ReleaseError(f"{version} != lock {locked}")
@@ -245,18 +254,20 @@ def check_tag(tag: str | None = None, *, ref: str = "HEAD", root: Path = PROJECT
     return version
 
 
+def _pypi_version(raw: str) -> Version | None:
+    try:
+        return Version(raw)
+    except InvalidVersion:
+        return None
+
+
 def _published(response: httpx.Response, target: str) -> tuple[Version, ...]:
-    if response.status_code == 404:
+    if response.status_code == _NOT_FOUND:
         return ()
-    if response.status_code >= 400:
+    if response.status_code >= _BAD_REQUEST:
         raise ReleaseError(f"HTTP {response.status_code}")
     try:
-        versions: list[Version] = []
-        for raw in glom(response.json(), "releases"):
-            try:
-                versions.append(Version(raw))
-            except InvalidVersion:
-                continue
+        versions = [parsed for raw in glom(response.json(), "releases") if (parsed := _pypi_version(raw)) is not None]
         return tuple(sorted(versions))
     except (GlomError, ValueError) as error:
         raise ReleaseError(f"{target} metadata") from error

@@ -45,10 +45,19 @@ ENTRYPOINT ["bash"]
 # + tool.uv + build-system. ruff/pytest/comment churn does not bust the deps layer.
 # tomli/tomli-w: py3.10 has no stdlib tomllib. Library image: all groups (test/debug).
 # pyproject_mvp.py: PEP 723 inline deps (`uv run --script`).
+FROM base AS pp-merge
+RUN --mount=type=cache,target=/root/.cache/uv \
+    --mount=type=bind,source=pyproject.base.toml,target=/opt/in/pyproject.base.toml \
+    --mount=type=bind,source=pyproject.in.toml,target=/opt/in/pyproject.in.toml \
+    --mount=type=bind,source=scripts/pyproject_merge.py,target=/opt/in/pyproject_merge.py \
+  UV_LOCKED= uv run --no-project --with tomli --with tomli-w \
+    python /opt/in/pyproject_merge.py \
+      /opt/in/pyproject.base.toml /opt/in/pyproject.in.toml /pyproject.toml
+
 FROM base AS pp-toml
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=scripts/pyproject_mvp.py,target=pyproject_mvp.py \
-    --mount=type=bind,source=pyproject.toml,target=pyproject.in.toml \
+    --mount=type=bind,from=pp-merge,source=/pyproject.toml,target=pyproject.in.toml \
   UV_LOCKED= uv run --script ./pyproject_mvp.py -i pyproject.in.toml -o /pyproject.toml
 
 FROM base AS dev
@@ -62,6 +71,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 FROM dev AS prod
 COPY --link . .
+COPY --link --from=pp-merge /pyproject.toml pyproject.toml
 ARG UV_HTTP_TIMEOUT
 RUN --mount=type=cache,target=/root/.cache/uv \
   uv sync --locked --all-groups \

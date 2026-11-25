@@ -24,7 +24,8 @@ from typing_extensions import (
     override,
 )
 
-import fs_schema._decl as _decl
+# package import cycles through __init__
+import fs_schema._decl as _decl  # noqa: PLR0402
 import fs_schema._errmsg as em
 
 from ._decl import (
@@ -216,7 +217,7 @@ class FixedFile(_Fixed, Generic[_L_co]):
             if model:
                 if not isinstance(schema, type):
                     return TypeError(em.Load.loader(self.path, schema))
-                elif not issubclass(schema, model):
+                if not issubclass(schema, model):
                     return TypeError(em.Load.subclass(self.path, schema.__name__, model.__name__))
                 # else OK: schema satisfies model
             # else OK: no model qualification
@@ -384,7 +385,7 @@ class Matches(_MatchSeq[_M_co], Generic[_M_co, _Defn_co]):
 
     def parse(self, source: Pathish) -> "FixedFile[object] | FixedDir | XorDir":
         """Exception: raises to support chaining"""
-        from ._plan import plan_fixed_exn
+        from ._plan import plan_fixed_exn  # noqa: PLC0415  package cycle
 
         basename = Path(source).name
         node = defn_node(self.defn)
@@ -415,7 +416,7 @@ class Template(Matches[_M_co, _Defn_co], Generic[_M_co, _Defn_co]):
 
     def format(self, *args: FmtFieldT, **kwargs: FmtFieldT) -> "FixedFile[object] | FixedDir | XorDir":
         """Exception: raises to support chaining"""
-        from ._plan import format_any_exn
+        from ._plan import format_any_exn  # noqa: PLC0415  package cycle
 
         return format_any_exn(self, *args, **kwargs)  # chaining
 
@@ -592,7 +593,7 @@ class FixedDir(_Fixed):
 
     def create(self, spec: Mapping[str, CreateTop] | None = None, /, **children: CreateTop) -> Self:
         """Exception: raises to support chaining"""
-        from ._create import write_plan_exn
+        from ._create import write_plan_exn  # noqa: PLC0415  package cycle
 
         write_plan_exn(self, spec, **children)  # chaining
         return self
@@ -606,7 +607,7 @@ class XorDir(_Fixed):
     _clashes: frozenset[str]
 
     def __init__(self, path: Pathish, defn: DirDefn, scope: CaptureMap | None = None) -> None:
-        from ._plan import layout_scope, plan_layout_children_exn
+        from ._plan import layout_scope, plan_layout_children_exn  # noqa: PLC0415  package cycle
 
         _Fixed.__init__(self, path)
         self.defn = defn
@@ -701,7 +702,7 @@ class SchemaCls(type):
         # This does not look at globals, so import order cannot skip the check.
         if namespace.get(BOUND_MATCH) or not any(isinstance(base, SchemaCls) for base in bases):
             return super().__new__(metacls, name, bases, namespace, **kwargs)
-        from ._compile import schema_ctor_check_bases
+        from ._compile import schema_ctor_check_bases  # noqa: PLC0415  package cycle
 
         _ = raise_exn(schema_ctor_check_bases(name, bases))
         return super().__new__(metacls, name, bases, namespace, **kwargs)
@@ -713,7 +714,7 @@ class SchemaCls(type):
 
     @property
     def RootT(cls) -> "type[SchemaRoot[Schema]]":
-        from ._compile import is_schema_type
+        from ._compile import is_schema_type  # noqa: PLC0415  package cycle
 
         if not is_schema_type(cls):
             raise AttributeError("RootT")
@@ -770,7 +771,11 @@ class Schema(FixedDir, metaclass=SchemaCls):
         super().__init_subclass__()
         if cls.__dict__.get(BOUND_MATCH):
             return
-        from ._compile import schema_ctor_check_class, schema_ctor_check_defn_shadows, schema_ctor_compile_defn
+        from ._compile import (  # noqa: PLC0415  package cycle
+            schema_ctor_check_class,
+            schema_ctor_check_defn_shadows,
+            schema_ctor_compile_defn,
+        )
 
         _ = raise_exn(schema_ctor_check_class(cls))
         _ = raise_exn(schema_ctor_compile_defn(cls))
@@ -780,7 +785,7 @@ class Schema(FixedDir, metaclass=SchemaCls):
     @classmethod
     def relative_to(cls: type[_S], root: Pathish) -> "SchemaRoot[_S]":
         """Exception: raises on an unsafe path"""
-        from ._plan import plan_layout_children_exn
+        from ._plan import plan_layout_children_exn  # noqa: PLC0415  package cycle
 
         path = safe_path_exn(Path(root))  # caller error
         body = cls._schema_defn
@@ -789,7 +794,7 @@ class Schema(FixedDir, metaclass=SchemaCls):
     @classmethod
     def bind(cls: type[_S], root: Pathish, *, fast: bool = False) -> "_S | MismatchErr":
         """Exception: raises on an unsafe path"""
-        from ._bind import bind_children
+        from ._bind import bind_children  # noqa: PLC0415  package cycle
 
         path = safe_path_exn(Path(root))  # caller error
         body = cls._schema_defn
@@ -858,7 +863,7 @@ def _schema_ctor_install_attrs(cls: type[Schema]) -> None:
     # One unnamed directory schema is that class. A union stays a table so each branch stays addressable.
     # A file or a repeated name is a view: a generated class with alias, fmt, and with_.
     # Alias and normalized basename are the same object. Nothing is built again on lookup.
-    from ._compile import member_view, schema_defn_for
+    from ._compile import member_view, schema_defn_for  # noqa: PLC0415  package cycle
 
     installed: list[str] = []
     for defn in schema_defn_for(cls).defns:

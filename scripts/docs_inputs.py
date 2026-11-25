@@ -101,14 +101,12 @@ def _bases(root: Path) -> tuple[Path, ...]:
 def _read_page(path: Path, bases: tuple[Path, ...]) -> Page:
     text = path.read_text(encoding="utf-8")
     generated: list[Generated] = []
-    includes: list[Path] = []
     for match in _GENERATE.finditer(text):
         command = tuple(shlex.split(match.group(2)))
         if not command:
             raise DocsInputError(f"empty generate command in {path}")
         generated.append(Generated(_locate(bases, match.group(1)), command))
-    for match in _SNIPPET.finditer(text):
-        includes.append(_locate(bases, match.group(1)))
+    includes = [_locate(bases, match.group(1)) for match in _SNIPPET.finditer(text)]
     return Page(tuple(generated), tuple(includes))
 
 

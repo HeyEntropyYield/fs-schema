@@ -36,8 +36,8 @@ repos:
       # https://github.com/astral-sh/uv-pre-commit/blob/main/.pre-commit-hooks.yaml
       - id: uv-lock
         name: uv-lock
-        entry: uv lock --check
-        files: ^(uv\.lock|pyproject\.toml)$
+        entry: ./run.sh uv:lock --check
+        files: ^(uv\.lock|pyproject\.in\.toml|pyproject\.base\.toml)$
         language: system
         pass_filenames: false
       - id: ascii

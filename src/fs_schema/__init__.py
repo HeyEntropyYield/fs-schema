@@ -1,3 +1,4 @@
+# ruff: noqa: E402, I001  beartype claw runs, then the public imports
 import warnings
 from importlib.metadata import version as _version
 from pathlib import Path as Path
