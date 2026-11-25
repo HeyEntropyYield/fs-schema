@@ -31,6 +31,6 @@ from ._decl import (
     Match as Match,
 )
 from ._schema import Schema as Schema, SchemaRoot as SchemaRoot, xor as xor
-from ._types import Loadable as Loadable, Located as Located, PathIsh as PathIsh
+from ._types import Loadable as Loadable, Located as Located, Pathish as Pathish
 
 from . import _create  # noqa: F401  # pyright: ignore[reportUnusedImport]

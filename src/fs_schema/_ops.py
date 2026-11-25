@@ -10,7 +10,7 @@ from typing_extensions import TypeIs, assert_never
 import fs_schema._errmsg as em
 
 from ._mashumaro_json import decode_json, encode_json
-from ._types import DataclassInstance, HasSave, LoadSpec, LoadT, PathIsh, Puttable
+from ._types import DataclassInstance, HasSave, LoadSpec, LoadT, Pathish, Puttable
 
 # The passthrough value is returned unchanged when it is not a mismatch.
 _T = TypeVar("_T")
@@ -35,25 +35,25 @@ def raise_mismatch(x: _T | MismatchErr) -> _T:
     return raise_exn(x)
 
 
-def exists_opt(path: PathIsh | None) -> Path | None:
+def exists_opt(path: Pathish | None) -> Path | None:
     if path is None:
         return None
     candidate = Path(path)
     return candidate if candidate.exists() else None
 
 
-def put(path: PathIsh, data: Puttable | PathIsh | None = None) -> None:
+def put(path: Pathish, data: Puttable | Pathish | None = None) -> None:
     target = Path(path)
     _write_exn(target, lambda temporary: _write_puttable(temporary, data))  # OSError
 
 
-def link_to(path: PathIsh, target: PathIsh, *, hard: bool = False) -> None:
+def link_to(path: Pathish, target: Pathish, *, hard: bool = False) -> None:
     _write_exn(Path(path), lambda temporary: _link(temporary, target, hard=hard))  # OSError
 
 
 def copy_to(
-    source: PathIsh,
-    dest: PathIsh,
+    source: Pathish,
+    dest: Pathish,
     *,
     follow_symlinks: bool = True,
     clean: bool = False,
@@ -102,7 +102,7 @@ def _write_exn(target: Path, write: Callable[[Path], None]) -> None:
         raise
 
 
-def _write_puttable(target: Path, data: Puttable | PathIsh | None) -> None:
+def _write_puttable(target: Path, data: Puttable | Pathish | None) -> None:
     """Exception: OSError"""
     match data:
         case None:
@@ -128,7 +128,7 @@ def _write_puttable(target: Path, data: Puttable | PathIsh | None) -> None:
             assert_never(data)
 
 
-def _link(temporary: Path, source: PathIsh, *, hard: bool) -> None:
+def _link(temporary: Path, source: Pathish, *, hard: bool) -> None:
     temporary.unlink()
     match hard:
         case True:
@@ -139,7 +139,7 @@ def _link(temporary: Path, source: PathIsh, *, hard: bool) -> None:
             assert_never(hard)
 
 
-def load(path: PathIsh, decoder: LoadSpec[LoadT]) -> LoadT | Exception:
+def load(path: Pathish, decoder: LoadSpec[LoadT]) -> LoadT | Exception:
     target = Path(path)
     try:
         if isinstance(decoder, type):

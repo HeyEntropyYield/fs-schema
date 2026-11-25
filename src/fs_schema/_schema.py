@@ -66,7 +66,7 @@ from ._types import (
     MatchPat,
     Name,
     Open,
-    PathIsh,
+    Pathish,
     Puttable,
     Raw,
     SafePath,
@@ -107,7 +107,7 @@ _MISSING_DEFAULT: Final = _MissingDefault()
 _Defn_co = TypeVar("_Defn_co", bound=Defn, covariant=True, default=Defn)
 
 
-def _relative_posix(base: Path, other: PathIsh) -> str:
+def _relative_posix(base: Path, other: Pathish) -> str:
     return Path(other).relative_to(base).as_posix()
 
 
@@ -117,14 +117,14 @@ def _relative_posix(base: Path, other: PathIsh) -> str:
 class _Fixed:
     _path: SafePath
 
-    def __init__(self, path: PathIsh) -> None:
+    def __init__(self, path: Pathish) -> None:
         self._path = safe_path_exn(Path(path))  # caller error
 
     @property
     def path(self) -> SafePath:
         return self._path
 
-    def relative_path(self, other: PathIsh) -> str:
+    def relative_path(self, other: Pathish) -> str:
         return _relative_posix(self.path, other)
 
     def __fspath__(self) -> str:
@@ -162,14 +162,14 @@ class _Fixed:
     def is_dir(self) -> bool:
         return self.path.is_dir()
 
-    def __truediv__(self, other: PathIsh) -> Path:
+    def __truediv__(self, other: Pathish) -> Path:
         # pathlib join. Child lookup stays attribute and []
         return self.path / other
 
-    def link_to(self, target: PathIsh, *, hard: bool = False) -> None:
+    def link_to(self, target: Pathish, *, hard: bool = False) -> None:
         link_path(self.path, target, hard=hard)
 
-    def copy_to(self, dest: PathIsh, *, follow_symlinks: bool = True, clean: bool = False) -> None:
+    def copy_to(self, dest: Pathish, *, follow_symlinks: bool = True, clean: bool = False) -> None:
         copy_path(self.path, dest, follow_symlinks=follow_symlinks, clean=clean)
 
     def __bool__(self) -> typing.Literal[True]:
@@ -185,7 +185,7 @@ class FixedFile(_Fixed, Generic[_L_co]):
     defn: File[_L_co]
     _scope: CaptureMap | None
 
-    def __init__(self, path: PathIsh, defn: File[_L_co], *, scope: CaptureMap | None = None) -> None:
+    def __init__(self, path: Pathish, defn: File[_L_co], *, scope: CaptureMap | None = None) -> None:
         _Fixed.__init__(self, path)
         self.defn = defn
         self._scope = scope
@@ -202,7 +202,7 @@ class FixedFile(_Fixed, Generic[_L_co]):
     def read_text(self) -> str:
         return self.path.read_text()
 
-    def create(self, data: Puttable | PathIsh | None = None) -> Self:
+    def create(self, data: Puttable | Pathish | None = None) -> Self:
         """Exception: raises to support chaining"""
         put(self.path, data)
         return self
@@ -243,7 +243,7 @@ class _CaptureState:
 
 
 class FileMatch(_CaptureState, FixedFile[_L_co], Generic[_L_co]):
-    def __init__(self, path: PathIsh, captures: ParsedCaptures, defn: File[_L_co]) -> None:
+    def __init__(self, path: Pathish, captures: ParsedCaptures, defn: File[_L_co]) -> None:
         FixedFile.__init__(self, path, defn)
         self._captures: ParsedCaptures = captures
 
@@ -263,7 +263,7 @@ class _MatchSeq(Sequence[_M_co], Generic[_M_co]):
         self._matches = tuple(matches)
         self._names = names
 
-    def relative_path(self, other: PathIsh) -> str:
+    def relative_path(self, other: Pathish) -> str:
         return _relative_posix(self.path, other)
 
     def __fspath__(self) -> str:
@@ -345,7 +345,7 @@ class Matches(_MatchSeq[_M_co], Generic[_M_co, _Defn_co]):
     fmt_fields: FmtFields
 
     def __init__(
-        self, path: PathIsh, matches: Sequence[_M_co], defn: _Defn_co, fmt_fields: FmtFields | None = None, *, scope: CaptureMap | None = None,
+        self, path: Pathish, matches: Sequence[_M_co], defn: _Defn_co, fmt_fields: FmtFields | None = None, *, scope: CaptureMap | None = None,
     ) -> None:  # fmt: skip
         super().__init__(safe_path_exn(Path(path)), matches, capture_names(defn), scope=scope)  # caller error
         self.defn = defn
@@ -365,12 +365,12 @@ class Matches(_MatchSeq[_M_co], Generic[_M_co, _Defn_co]):
         raise AttributeError(f"{type(self).__name__!r} object has no attribute {name!r}")
 
     @overload
-    def parse(self: "Matches[FileMatch[_L], File[_L]]", source: PathIsh) -> FixedFile[_L]: ...
+    def parse(self: "Matches[FileMatch[_L], File[_L]]", source: Pathish) -> FixedFile[_L]: ...
 
     @overload
-    def parse(self: "Matches[DirMatch, DirDefn]", source: PathIsh) -> "FixedDir | XorDir": ...
+    def parse(self: "Matches[DirMatch, DirDefn]", source: Pathish) -> "FixedDir | XorDir": ...
 
-    def parse(self, source: PathIsh) -> "FixedFile[object] | FixedDir | XorDir":
+    def parse(self, source: Pathish) -> "FixedFile[object] | FixedDir | XorDir":
         """Exception: raises to support chaining"""
         from ._plan import plan_fixed_exn
 
@@ -431,7 +431,7 @@ if TYPE_CHECKING:
         def __fspath__(self) -> str: ...  # FixedFile, FixedDir, Matches, Template, FileMatch, DirMatch
 
         def relative_path(
-            self, other: PathIsh
+            self, other: Pathish
         ) -> str: ...  # FixedFile, FixedDir, FileMatch, DirMatch, Matches, Template
 
         def __getattr__(self, name: str) -> "_ChildView": ...  # FixedDir, DirMatch
@@ -451,16 +451,16 @@ if TYPE_CHECKING:
         @override
         def __str__(self) -> str: ...  # FixedFile, FixedDir, Matches, Template, FileMatch, DirMatch
 
-        def __truediv__(self, other: PathIsh) -> Path: ...  # FixedFile, FixedDir, FileMatch, DirMatch
+        def __truediv__(self, other: Pathish) -> Path: ...  # FixedFile, FixedDir, FileMatch, DirMatch
 
         def copy_to(
-            self, dest: PathIsh, *, follow_symlinks: bool = True, clean: bool = False
+            self, dest: Pathish, *, follow_symlinks: bool = True, clean: bool = False
         ) -> None: ...  # FixedFile, FixedDir, FileMatch, DirMatch
 
         def count(self, value: object) -> int: ...  # Matches, Template
 
         def create(
-            self, data: Puttable | PathIsh | None = None, /, **children: CreateTop
+            self, data: Puttable | Pathish | None = None, /, **children: CreateTop
         ) -> "_ChildView": ...  # FixedFile, FixedDir, FileMatch, DirMatch
 
         def exists(self) -> bool: ...  # FixedFile, FixedDir, FileMatch, DirMatch
@@ -480,7 +480,7 @@ if TYPE_CHECKING:
         def is_file(self) -> bool: ...  # FixedFile, FixedDir, FileMatch, DirMatch
 
         def link_to(
-            self, target: PathIsh, *, hard: bool = False
+            self, target: Pathish, *, hard: bool = False
         ) -> None: ...  # FixedFile, FixedDir, FileMatch, DirMatch
 
         @overload
@@ -489,7 +489,7 @@ if TYPE_CHECKING:
         @overload
         def load(self, model: type[_Model]) -> _Model | Exception: ...  # FixedFile, FileMatch
 
-        def parse(self, source: PathIsh) -> "_ChildView": ...  # Matches, Template
+        def parse(self, source: Pathish) -> "_ChildView": ...  # Matches, Template
 
         def read_bytes(self) -> bytes: ...  # FixedFile, FileMatch
 
@@ -528,7 +528,7 @@ class FixedDir(_Fixed):
     defn: OneDefn
 
     def __init__(
-        self, path: PathIsh, children: Sequence[BoundChild], defn: OneDefn, fmt_fields: FmtFields | None = None,
+        self, path: Pathish, children: Sequence[BoundChild], defn: OneDefn, fmt_fields: FmtFields | None = None,
     ) -> None:  # fmt: skip
         _Fixed.__init__(self, path)
         self._children = tuple(children)
@@ -593,7 +593,7 @@ class XorDir(_Fixed):
     _arms: tuple[FixedDir, ...]
     _clashes: frozenset[str]
 
-    def __init__(self, path: PathIsh, defn: DirDefn, scope: CaptureMap | None = None) -> None:
+    def __init__(self, path: Pathish, defn: DirDefn, scope: CaptureMap | None = None) -> None:
         from ._plan import layout_scope, plan_layout_children_exn
 
         _Fixed.__init__(self, path)
@@ -644,7 +644,7 @@ class XorDir(_Fixed):
 
 
 class DirMatch(_CaptureState, FixedDir):
-    def __init__(self, path: PathIsh, captures: ParsedCaptures, children: Sequence[BoundChild], defn: OneDefn) -> None:
+    def __init__(self, path: Pathish, captures: ParsedCaptures, children: Sequence[BoundChild], defn: OneDefn) -> None:
         FixedDir.__init__(self, path, children, defn)
         self._captures: ParsedCaptures = captures
 
@@ -766,7 +766,7 @@ class Schema(FixedDir, metaclass=SchemaCls):
         _schema_ctor_install_attrs(cls)
 
     @classmethod
-    def relative_to(cls: type[_S], root: PathIsh) -> "SchemaRoot[_S]":
+    def relative_to(cls: type[_S], root: Pathish) -> "SchemaRoot[_S]":
         """Exception: raises on an unsafe path"""
         from ._plan import plan_layout_children_exn
 
@@ -775,7 +775,7 @@ class Schema(FixedDir, metaclass=SchemaCls):
         return _root_type_for(cls)(path, plan_layout_children_exn(path, body), _root_bound(body))  # caller error
 
     @classmethod
-    def bind(cls: type[_S], root: PathIsh, *, fast: bool = False) -> "_S | MismatchErr":
+    def bind(cls: type[_S], root: Pathish, *, fast: bool = False) -> "_S | MismatchErr":
         """Exception: raises on an unsafe path"""
         from ._bind import bind_children
 

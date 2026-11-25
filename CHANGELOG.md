@@ -4,7 +4,7 @@ API by git tag. Signatures: [reference](https://heyentropyyield.github.io/fs-sch
 
 ## Unreleased
 
-- `Path` and `PathIsh` are exported. A node is a `PathIsh`, so `Path(days)` is the collection directory. A fixed value has `is_file()`, `is_dir()`, and `node / other` joins a path. Child lookup stays an attribute or `[]`.
+- `Path` and `Pathish` are exported. A node is a `Pathish`, so `Path(days)` is the collection directory. A fixed value has `is_file()`, `is_dir()`, and `node / other` joins a path. Child lookup stays an attribute or `[]`.
 - `relative_path` on a node is another path under that node, with `/` separators. A bound schema and `relative_to` both have it.
 
 ## v0.8.0
@@ -72,7 +72,7 @@ One directory can carry several schemas. Links and tree copies are their own ope
 - **Write**
   `parse`, `create`, `put`, `link_to`, `copy_to`
   [Creating with schemas](https://heyentropyyield.github.io/fs-schema/reference/#creating-with-schemas)
-  - Path inputs are `PathIsh`, including a schema node. A string body is text. A path-like body is copied.
+  - Path inputs are `Pathish`, including a schema node. A string body is text. A path-like body is copied.
   - `format(**captures)` then `create` writes one member. A list of `(captures, payload)` pairs writes many members in one `create`.
     The left side is `captures(*args, **kwargs)`, or a dict of names. A dict is used as `captures`.
     [quickstart](https://github.com/heyentropyyield/fs-schema/blob/master/examples/quickstart.py#L70-L79)

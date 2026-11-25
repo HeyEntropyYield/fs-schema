@@ -1,5 +1,5 @@
 import fs_schema as fss
-from fs_schema import Path, PathIsh, Schema
+from fs_schema import Path, Pathish, Schema
 
 
 class Delivery(Schema):
@@ -42,7 +42,7 @@ def test_collection_is_pathlike(tmp_path: Path) -> None:
 
 def test_string_and_node_pass_as_pathish(tmp_path: Path) -> None:
     bound = _bind(tmp_path)
-    as_text: PathIsh = str(tmp_path)
+    as_text: Pathish = str(tmp_path)
     assert Delivery.relative_to(as_text).path == tmp_path
     assert Delivery.relative_to(bound.inbox).path == tmp_path / "inbox"
     assert isinstance(Delivery.bind(as_text), Delivery)

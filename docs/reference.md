@@ -16,7 +16,7 @@ import fs_schema as fss
 | --- | --- |
 | Schemas | `Schema`, `SchemaRoot`, `Layout` |
 | Declarations | `File`, `Dir`, `FILES`, `xor`, `dt` |
-| Paths and matches | `Located`, `Match`, `Path`, `PathIsh`, `exists_opt` |
+| Paths and matches | `Located`, `Match`, `Path`, `Pathish`, `exists_opt` |
 | Result helpers | `MismatchErr`, `is_mismatch`, `raise_mismatch`, `raise_exn` |
 | Writing | `put`, `link_to`, `copy_to`, `captures`, `create` |
 | Package metadata | `__version__` |
@@ -275,7 +275,7 @@ delivery = fss.raise_mismatch(
 )
 ```
 
-`Schema.bind` takes a `PathIsh`: a string, a `Path`, or a node.
+`Schema.bind` takes a `Pathish`: a string, a `Path`, or a node.
 
 ```python
 validated_again = Delivery.bind(delivery)
@@ -290,7 +290,7 @@ Bind checks structure and counts now. Ignores extras.
 When several things are wrong, `bind` returns one `MismatchErr` with one line per problem, in declaration order, so `str(err).splitlines()` lists them all. A single problem is a single line. `fast=True` stops at the first and does not look at the rest.
 
 ```text
-Schema.bind(root: PathIsh, *, fast=False) -> Self | MismatchErr
+Schema.bind(root: Pathish, *, fast=False) -> Self | MismatchErr
 SchemaRoot[S].bind(*, fast=False) -> S | MismatchErr
 is_mismatch(x: object) -> TypeIs[MismatchErr]
 raise_mismatch(x: T | MismatchErr) -> T
@@ -326,8 +326,8 @@ A fixed file also has `read_text()`, `read_bytes()`, and `create()`.
 It does not look up a child. A child is an attribute or `[]`.
 
 `Path` is `pathlib.Path`.
-`PathIsh` is a string, a `Path`, or a node.
-A node is a `PathIsh`. Both names are exported.
+`Pathish` is a string, a `Path`, or a node.
+A node is a `Pathish`. Both names are exported.
 
 Children support attribute access and item lookup. An alias is an attribute.
 So is the disk name, with characters outside `[A-Za-z0-9_]` replaced by `_`.
@@ -346,7 +346,7 @@ Use `exists_opt(path)` when an absent optional node should become `None` rather
 than a missing path. `exists_opt(None)` is `None`.
 
 ```text
-exists_opt(path: PathIsh | None) -> Path | None
+exists_opt(path: Pathish | None) -> Path | None
 ```
 
 ### Template collections and matches
@@ -381,7 +381,7 @@ lookup for names such as `"items"` that collide with mapping methods.
 | `where(*args, **kwargs)` | Matches whose captures have the positional prefix and named subset |
 | `get(index=0, default=...)` | Safely indexed match, or the supplied default when out of range |
 | `format(*args, **kwargs)` | Planned fixed file or recursively navigable fixed directory (format-backed collections only) |
-| `parse(source)` | Planned member named by `Path(source).name`. A formatted directory passes that name's captures to the child, same as `format`. A file parse does not. `source` is a `PathIsh`: a basename, a path, or a node |
+| `parse(source)` | Planned member named by `Path(source).name`. A formatted directory passes that name's captures to the child, same as `format`. A file parse does not. `source` is a `Pathish`: a basename, a path, or a node |
 
 ```python
 days.where(day=datetime(2026, 9, 10))  # every named constraint
@@ -430,7 +430,7 @@ planned_day = days.format(day=datetime(2026, 9, 11))
 ### Public path and match types
 
 ```text
-PathIsh = str | os.PathLike[str]
+Pathish = str | os.PathLike[str]
 
 @runtime_checkable
 class Located(Protocol):

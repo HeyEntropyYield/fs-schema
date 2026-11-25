@@ -47,7 +47,7 @@ class MatchPat:
 
 SafePath = NewType("SafePath", Path)
 
-PathIsh: TypeAlias = str | os.PathLike[str]
+Pathish: TypeAlias = str | os.PathLike[str]
 # A parsed template field: {n:d} -> int, {stem} -> str, dt() -> datetime
 FmtFieldT: TypeAlias = str | int | datetime
 FmtFields: TypeAlias = Mapping[str, FmtFieldT]
@@ -75,7 +75,7 @@ FileBody: TypeAlias = bytes | str | Path
 Puttable: TypeAlias = FileBody | HasSave | DataclassInstance
 
 CreateValue: TypeAlias = Puttable | Mapping[str, "CreateValue"] | Sequence[tuple[FmtFields, "CreateValue"]] | None
-CreateTop: TypeAlias = Puttable | PathIsh | Mapping[str, object] | Sequence[object] | None
+CreateTop: TypeAlias = Puttable | Pathish | Mapping[str, object] | Sequence[object] | None
 
 # A class is resolved through the target file's format codec. With the
 # mashumaro extra, plain dataclasses work without mixins. A callable is an
