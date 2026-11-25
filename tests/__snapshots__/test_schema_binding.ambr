@@ -1,0 +1,100 @@
+# serializer version: 1
+# name: test_aggregate_of_aggregates_matches_a_flat_list
+  '''
+  expected directory: <root>/root/not-a-dir
+  expected file: <root>/root/left/a
+  expected file: <root>/root/left/b
+  expected file: <root>/root/right/a
+  expected file: <root>/root/right/b
+  '''
+# ---
+# name: test_bind_flattens_nested_aggregates_from_members
+  '''
+  expected file: <root>/root/run-1/a
+  expected file: <root>/root/run-1/b
+  expected file: <root>/root/run-2/a
+  expected file: <root>/root/run-2/b
+  '''
+# ---
+# name: test_bind_message_stays_one_line_for_odd_filenames
+  "failed match '1': a\\nb\\u2028c"
+# ---
+# name: test_bind_reports_count_and_member_failures_in_one_directory
+  '''
+  expected file: <root>/root/run-1/note.txt
+  expected 2..unbounded matches for defn 0, found 1: <root>/root
+  failed match 'part-1[.]txt': part-2.txt
+  expected 1..unbounded matches for defn 1, found 0: <root>/root
+  '''
+# ---
+# name: test_bind_reports_every_sibling_failure_in_declaration_order
+  '''
+  expected file: <root>/root/missing-1
+  expected file: <root>/root/inner/gone-a
+  expected file: <root>/root/inner/gone-b
+  expected file: <root>/root/missing-2
+  '''
+# ---
+# name: test_bind_single_failure_is_one_line
+  'expected file: <root>/missing'
+# ---
+# name: test_expect_keeps_text_when_no_temp_root_is_set
+  'kept'
+# ---
+# name: test_fast_bind_does_not_open_a_later_collection_member
+  'expected file: <root>/root/run-1/body.txt'
+# ---
+# name: test_fast_bind_does_not_visit_later_siblings
+  'expected file: <root>/root/a.txt'
+# ---
+# name: test_fast_bind_still_passes_a_skipped_mismatch
+  'expected file: <root>/root/note.txt'
+# ---
+# name: test_fast_dir_match_stops_at_bad_1
+  "failed match 'ok-.+': bad-1"
+# ---
+# name: test_fast_file_match_stops_at_bad_1_txt
+  "failed match 'ok-.+': bad-1.txt"
+# ---
+# name: test_file_root_is_expected_directory
+  'expected directory: <root>/file'
+# ---
+# name: test_fixed_and_template_selector_matrix_with_regex_captures
+  "fixed basename does not match 'other': <root>/root/fixed.txt"
+# ---
+# name: test_load_of_a_function_is_not_a_class
+  '<root>/root/fixed.num: loader must be a class, not <function>'
+# ---
+# name: test_load_of_int_is_not_a_str
+  '<root>/root/fixed.num: declared loader int must be a subclass of str'
+# ---
+# name: test_load_rejects_num_suffix
+  "suffix must be '.json', got '.num'"
+# ---
+# name: test_missing_directory_is_expected_directory
+  'expected directory: <root>/missing'
+# ---
+# name: test_missing_root_and_nested_file_are_mismatches
+  'expected file: <root>/root/nested/note.txt'
+# ---
+# name: test_parse_rejects_a_formatted_name_that_fails_the_regex
+  "member 'part-2.txt' does not match"
+# ---
+# name: test_repr_of_bound_schema_is_box
+  "Box('<root>')"
+# ---
+# name: test_repr_of_fixed_file_is_note_txt
+  "FixedFile('<root>/note.txt')"
+# ---
+# name: test_repr_of_template_includes_count
+  "Template('<root>', n=1)"
+# ---
+# name: test_sorting_and_nested_selected_directory_mismatch_propagates
+  '''
+  expected file: <root>/root/run-1/note.txt
+  expected 2..unbounded matches for defn 2, found 1: <root>/root
+  '''
+# ---
+# name: test_str_of_template_is_the_directory
+  '<root>'
+# ---

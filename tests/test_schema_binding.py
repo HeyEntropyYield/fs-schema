@@ -1,15 +1,16 @@
 # pyright: reportPrivateUsage=false, reportUnknownMemberType=false, reportUnknownArgumentType=false
 # pyright: reportAttributeAccessIssue=false
-import re
 from collections.abc import Sequence
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path as P
 
 import pytest
+from pytest import MonkeyPatch as MP
+from tests.conftest import Expect as E
+from tests.conftest import snapshot_root
 
 import fs_schema._bind as bind_mod
 from fs_schema import FILES, Match, MismatchErr, is_mismatch
-from fs_schema import _errmsg as em
 from fs_schema._bind import bind_children
 from fs_schema._decl import Defn, Dir, DirDefn, DirLayout, File, OneDefn
 from fs_schema._fmt import CaptureMap, dt
@@ -24,14 +25,14 @@ from fs_schema._schema import (
 )
 
 
-def _bind(root: Path, defns: Sequence[Defn], *, fast: bool = False) -> FixedDir | MismatchErr:
+def _bind(root: P, defns: Sequence[Defn], *, fast: bool = False) -> FixedDir | MismatchErr:
     layout = DirLayout(defns)  # raises
     if is_mismatch(children := bind_children(root, layout, {}, fast=fast)):
         return children
     return FixedDir(root, children, OneDefn(Dir(name="."), layout))
 
 
-def _touch(parent: Path, *names: str) -> None:
+def _touch(parent: P, *names: str) -> None:
     parent.mkdir(parents=True, exist_ok=True)
     for name in names:
         _ = (parent / name).write_text(name)
@@ -48,18 +49,17 @@ def test_file_is_a_defn_and_directory_copies_children() -> None:
     assert isinstance(child, File) and not hasattr(child, "children")
 
 
-def test_missing_root_and_nested_file_are_mismatches(tmp_path: Path) -> None:
+def test_missing_root_and_nested_file_are_mismatches(tmp_path: P, expect: E) -> None:
     missing = _bind(tmp_path / "missing", ())
     assert isinstance(missing, MismatchErr)
     root = tmp_path / "root"
     (root / "nested").mkdir(parents=True)
     nested = DirDefn(Dir("nested"), (File("note.txt"),))
     mismatch = _bind(root, (nested,))
-    assert isinstance(mismatch, MismatchErr)
-    assert str(mismatch) == em.Bind.file(root / "nested" / "note.txt")
+    expect(mismatch, MismatchErr)
 
 
-def test_fixed_name_binds_exact_path(tmp_path: Path) -> None:
+def test_fixed_name_binds_exact_path(tmp_path: P) -> None:
     root = tmp_path / "root"
     _touch(root, "fixed.txt")
     defn = File(name="fixed.txt")
@@ -68,7 +68,7 @@ def test_fixed_name_binds_exact_path(tmp_path: Path) -> None:
     assert isinstance(bound[0], FixedFile) and bound[0].defn is defn
 
 
-def test_fixed_and_template_selector_matrix_with_regex_captures(tmp_path: Path) -> None:
+def test_fixed_and_template_selector_matrix_with_regex_captures(tmp_path: P, expect: E) -> None:
     root = tmp_path / "root"
     _touch(root, "fixed.txt", "part-2.txt", "part-1.txt", "regex-a-7.txt", "regex-b.txt")
     defns = (
@@ -87,8 +87,7 @@ def test_fixed_and_template_selector_matrix_with_regex_captures(tmp_path: Path) 
         (("b",), {"num": None}),
     ]
     bad = _bind(root, (File(name="fixed.txt", match=r"other"),))
-    assert isinstance(bad, MismatchErr)
-    assert str(bad) == em.Bind.fixed("other", root / "fixed.txt")
+    expect(bad, MismatchErr)
 
     planned = _bind(root, (File(fmt="absent-{part:d}.txt", match=r"absent-[0-9]+[.]txt", min=0),))
     assert isinstance(planned, FixedDir)
@@ -98,7 +97,7 @@ def test_fixed_and_template_selector_matrix_with_regex_captures(tmp_path: Path) 
         planned_collection.where(missing=None)
 
 
-def test_directory_matches_are_ordinary_dir_matches_with_captures(tmp_path: Path) -> None:
+def test_directory_matches_are_ordinary_dir_matches_with_captures(tmp_path: P) -> None:
     class Child(Schema):
         schema = {"leaf": "leaf.txt"}
 
@@ -131,7 +130,7 @@ def test_directory_matches_are_ordinary_dir_matches_with_captures(tmp_path: Path
     assert not hasattr(bound.formatted[0], "format")
 
 
-def test_fixed_absence_kind_and_template_cardinality(tmp_path: Path) -> None:
+def test_fixed_absence_kind_and_template_cardinality(tmp_path: P) -> None:
     root = tmp_path / "root"
     _touch(root, "one.txt", "two.txt", "as-file")
     (root / "as-directory").mkdir()
@@ -145,7 +144,7 @@ def test_fixed_absence_kind_and_template_cardinality(tmp_path: Path) -> None:
     assert isinstance(_bind(root, (File(fmt="absent-{n:d}", min=1),)), MismatchErr)
 
 
-def test_collection_ignores_wrong_kind_candidates(tmp_path: Path) -> None:
+def test_collection_ignores_wrong_kind_candidates(tmp_path: P) -> None:
     root = tmp_path / "root"
     _touch(root, "entry-1")
     (root / "entry-2").mkdir(parents=True)
@@ -159,7 +158,7 @@ def test_collection_ignores_wrong_kind_candidates(tmp_path: Path) -> None:
     assert isinstance(dir_matches, Template) and dir_matches[0].path.name == "entry-2"
 
 
-def test_sorting_and_nested_selected_directory_mismatch_propagates(tmp_path: Path) -> None:
+def test_sorting_and_nested_selected_directory_mismatch_propagates(tmp_path: P, expect: E) -> None:
     root = tmp_path / "root"
     _touch(root, "20250102", "20240101", "part-2.txt", "part-1.txt")
     _touch(root / "run-2", "note.txt")
@@ -168,11 +167,7 @@ def test_sorting_and_nested_selected_directory_mismatch_propagates(tmp_path: Pat
     defns = (File(fmt=dt("%Y%m%d"), min=2), File(fmt="part-{n:d}.txt", min=2, sort=lambda _match: 0), run)
 
     mismatch = _bind(root, defns)
-    assert isinstance(mismatch, MismatchErr)
-    assert str(mismatch).splitlines() == [
-        em.Bind.file(root / "run-1" / "note.txt"),
-        em.Bind.count(low=2, high=None, position=2, found=1, dangling=[], path=root),
-    ]
+    expect(mismatch, MismatchErr)
 
     sorted_only = _bind(root, defns[:2])
     assert isinstance(sorted_only, FixedDir)
@@ -182,7 +177,7 @@ def test_sorting_and_nested_selected_directory_mismatch_propagates(tmp_path: Pat
     assert [match.path.name for match in items] == ["part-1.txt", "part-2.txt"]
 
 
-def test_bind_reports_every_sibling_failure_in_declaration_order(tmp_path: Path) -> None:
+def test_bind_reports_every_sibling_failure_in_declaration_order(tmp_path: P, expect: E) -> None:
     root = tmp_path / "root"
     _touch(root / "inner", "present")
     _touch(root, "present")
@@ -190,39 +185,32 @@ def test_bind_reports_every_sibling_failure_in_declaration_order(tmp_path: Path)
     defns = (File(name="missing-1"), File(name="present"), inner, File(name="missing-2"))
 
     mismatch = _bind(root, defns)
-    assert isinstance(mismatch, MismatchErr)
-    assert str(mismatch).splitlines() == [
-        em.Bind.file(root / "missing-1"),
-        em.Bind.file(root / "inner" / "gone-a"),
-        em.Bind.file(root / "inner" / "gone-b"),
-        em.Bind.file(root / "missing-2"),
-    ]
+    expect(mismatch, MismatchErr)
     assert not str(mismatch).endswith("\n")
     assert str(_bind(root, defns, fast=True)) == str(mismatch).splitlines()[0]
 
 
-def test_fast_bind_does_not_visit_later_siblings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_fast_bind_does_not_visit_later_siblings(tmp_path: P, monkeypatch: MP, expect: E) -> None:
     class Pair(Schema):
         schema = {"a": "a.txt", "b": "b.txt"}
 
     root = tmp_path / "root"
     root.mkdir()
-    seen: list[Path] = []
-    original = Path.is_file
+    seen: list[P] = []
+    original = P.is_file
 
-    def track(path: Path) -> bool:
+    def track(path: P) -> bool:
         seen.append(path)
         return original(path)
 
-    monkeypatch.setattr(Path, "is_file", track)
+    monkeypatch.setattr(P, "is_file", track)
     mismatch = Pair.bind(root, fast=True)
-    assert isinstance(mismatch, MismatchErr)
-    assert str(mismatch) == em.Bind.file(root / "a.txt")
+    expect(mismatch, MismatchErr)
     assert root / "b.txt" not in seen
     assert str(Pair.relative_to(root).bind(fast=True)) == str(mismatch)
 
 
-def test_fixed_and_match_have_no_length(tmp_path: Path) -> None:
+def test_fixed_and_match_have_no_length(tmp_path: P) -> None:
     class Roll(Schema):
         schema = {
             "note": "note.txt",
@@ -244,49 +232,46 @@ def test_fixed_and_match_have_no_length(tmp_path: Path) -> None:
             _ = len(node)
 
 
-def test_fast_bind_does_not_open_a_later_collection_member(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_fast_bind_does_not_open_a_later_collection_member(tmp_path: P, monkeypatch: MP, expect: E) -> None:
     class Runs(Schema):
         schema = {Dir(fmt="run-{n}", min=0): {"body": "body.txt"}}
 
     root = tmp_path / "root"
     _touch(root / "run-1", "other")
     _touch(root / "run-2", "other")
-    seen: list[Path] = []
-    original = Path.is_dir
+    seen: list[P] = []
+    original = P.is_dir
 
-    def track(path: Path) -> bool:
+    def track(path: P) -> bool:
         seen.append(path)
         return original(path)
 
-    monkeypatch.setattr(Path, "is_dir", track)
+    monkeypatch.setattr(P, "is_dir", track)
     mismatch = Runs.bind(root, fast=True)
-    assert isinstance(mismatch, MismatchErr)
-    assert str(mismatch) == em.Bind.file(root / "run-1" / "body.txt")
+    expect(mismatch, MismatchErr)
     assert root / "run-2" not in seen
 
 
-def test_fast_bind_stops_on_the_first_failed_match(tmp_path: Path) -> None:
+def test_fast_file_match_stops_at_bad_1_txt(tmp_path: P, expect: E) -> None:
     class Files(Schema):
         schema = {"files": File(fmt="{stem}.txt", match=r"ok-.+", min=0)}
 
     files = tmp_path / "files"
     _touch(files, "bad-1.txt", "bad-2.txt")
-    file_mismatch = Files.bind(files, fast=True)
-    assert isinstance(file_mismatch, MismatchErr)
-    assert str(file_mismatch) == em.Bind.failed("ok-.+", "bad-1.txt")
+    expect(Files.bind(files, fast=True), MismatchErr)
 
+
+def test_fast_dir_match_stops_at_bad_1(tmp_path: P, expect: E) -> None:
     class Dirs(Schema):
         schema = {Dir(fmt="{stem}", match=r"ok-.+", min=0): {"body": "body.txt"}}
 
     dirs = tmp_path / "dirs"
     (dirs / "bad-1").mkdir(parents=True)
     (dirs / "bad-2").mkdir()
-    dir_mismatch = Dirs.bind(dirs, fast=True)
-    assert isinstance(dir_mismatch, MismatchErr)
-    assert str(dir_mismatch) == em.Bind.failed("ok-.+", "bad-1")
+    expect(Dirs.bind(dirs, fast=True), MismatchErr)
 
 
-def test_fast_bind_still_passes_a_skipped_mismatch(tmp_path: Path) -> None:
+def test_fast_bind_still_passes_a_skipped_mismatch(tmp_path: P, expect: E) -> None:
     class Bundle(Schema):
         schema = {
             "files": File(fmt="{stem}.txt", match=r"ok-.+", skip_mismatch=True, min=0),
@@ -296,17 +281,15 @@ def test_fast_bind_still_passes_a_skipped_mismatch(tmp_path: Path) -> None:
     root = tmp_path / "root"
     _touch(root, "bad.txt")
     mismatch = Bundle.bind(root, fast=True)
-    assert isinstance(mismatch, MismatchErr)
-    assert str(mismatch) == em.Bind.file(root / "note.txt")
+    expect(mismatch, MismatchErr)
 
 
-def test_bind_single_failure_is_one_line(tmp_path: Path) -> None:
+def test_bind_single_failure_is_one_line(tmp_path: P, expect: E) -> None:
     mismatch = _bind(tmp_path, (File(name="missing"),))
-    assert isinstance(mismatch, MismatchErr)
-    assert str(mismatch) == em.Bind.file(tmp_path / "missing")
+    expect(mismatch, MismatchErr)
 
 
-def test_bind_reports_count_and_member_failures_in_one_directory(tmp_path: Path) -> None:
+def test_bind_reports_count_and_member_failures_in_one_directory(tmp_path: P, expect: E) -> None:
     root = tmp_path / "root"
     _touch(root / "run-1", "other")
     _touch(root / "run-2", "note.txt")
@@ -315,16 +298,10 @@ def test_bind_reports_count_and_member_failures_in_one_directory(tmp_path: Path)
     parts = File(fmt="part-{n:d}.txt", match=r"part-1[.]txt", min=1)
 
     mismatch = _bind(root, (run, parts))
-    assert isinstance(mismatch, MismatchErr)
-    assert str(mismatch).splitlines() == [
-        em.Bind.file(root / "run-1" / "note.txt"),
-        em.Bind.count(low=2, high=None, position=0, found=1, dangling=[], path=root),
-        em.Bind.failed(r"part-1[.]txt", "part-2.txt"),
-        em.Bind.count(low=1, high=None, position=1, found=0, dangling=[], path=root),
-    ]
+    expect(mismatch, MismatchErr)
 
 
-def test_aggregate_of_aggregates_matches_a_flat_list(tmp_path: Path) -> None:
+def test_aggregate_of_aggregates_matches_a_flat_list(tmp_path: P, expect: E) -> None:
     leaves = [bind_mod._mismatch(f"line {index}") for index in range(4)]
     nested = bind_mod._aggregate([bind_mod._aggregate(leaves[:2]), bind_mod._aggregate(leaves[2:])])
     flat = bind_mod._aggregate(leaves)
@@ -340,52 +317,32 @@ def test_aggregate_of_aggregates_matches_a_flat_list(tmp_path: Path) -> None:
     left = DirDefn(Dir(name="left"), (File(name="a"), File(name="b")))
     right = DirDefn(Dir(name="right"), (File(name="a"), File(name="b")))
     mismatch = _bind(root, (bad, left, right))
-    lines = [
-        em.Bind.directory(root / "not-a-dir"),
-        em.Bind.file(root / "left" / "a"),
-        em.Bind.file(root / "left" / "b"),
-        em.Bind.file(root / "right" / "a"),
-        em.Bind.file(root / "right" / "b"),
-    ]
-    built = bind_mod._aggregate([
-        bind_mod._mismatch(lines[0]),
-        bind_mod._aggregate([bind_mod._mismatch(line) for line in lines[1:3]]),
-        bind_mod._aggregate([bind_mod._mismatch(line) for line in lines[3:]]),
-    ])
-    assert isinstance(mismatch, MismatchErr)
-    assert str(mismatch) == str(built)
-    assert str(mismatch).splitlines() == lines
+    expect(mismatch, MismatchErr)
 
 
-def test_bind_flattens_nested_aggregates_from_members(tmp_path: Path) -> None:
+def test_bind_flattens_nested_aggregates_from_members(tmp_path: P, expect: E) -> None:
     root = tmp_path / "root"
     (root / "run-1").mkdir(parents=True)
     (root / "run-2").mkdir()
     run = DirDefn(Dir(fmt="run-{n:d}", min=0), (File(name="a"), File(name="b")))
 
     mismatch = _bind(root, (run,))
-    assert isinstance(mismatch, MismatchErr)
-    assert str(mismatch).splitlines() == [
-        em.Bind.file(root / "run-1" / "a"),
-        em.Bind.file(root / "run-1" / "b"),
-        em.Bind.file(root / "run-2" / "a"),
-        em.Bind.file(root / "run-2" / "b"),
-    ]
+    expect(mismatch, MismatchErr)
 
 
-def test_bind_message_stays_one_line_for_odd_filenames(tmp_path: Path) -> None:
+def test_bind_message_stays_one_line_for_odd_filenames(tmp_path: P, expect: E) -> None:
     odd = "a\nb\u2028c"
     _touch(tmp_path, odd)
     mismatch = _bind(tmp_path, (File(fmt="{n}", match=r"1", min=0),))
-    assert isinstance(mismatch, MismatchErr)
-    assert str(mismatch).splitlines() == [str(bind_mod._mismatch(em.Bind.failed("1", odd)))]
+    assert str(mismatch).count("\n") == 0
+    expect(mismatch, MismatchErr)
 
 
-def test_callable_loading_preserves_generic_runtime_declaration(tmp_path: Path) -> None:
+def test_callable_loading_preserves_generic_runtime_declaration(tmp_path: P) -> None:
     root = tmp_path / "root"
     _touch(root, "fixed.num", "match-2.num")
 
-    def decode(path: Path) -> int:
+    def decode(path: P) -> int:
         return 2 if "match" in path.name else 7
 
     fixed_defn: File[int] = File(name="fixed.num", schema=decode)
@@ -394,8 +351,6 @@ def test_callable_loading_preserves_generic_runtime_declaration(tmp_path: Path) 
     assert isinstance(bound, FixedDir)
     fixed, matches = bound
     assert isinstance(fixed, FixedFile) and fixed.defn is fixed_defn and fixed.load() == 7
-    loader_clash = fixed.load(int)
-    assert isinstance(loader_clash, TypeError) and str(loader_clash) == em.Load.loader(fixed.path, decode)
     assert isinstance(matches, Template)
     first_match = matches[0]
     assert isinstance(first_match, FileMatch) and first_match.defn is match_defn and first_match.load() == 2
@@ -404,11 +359,7 @@ def test_callable_loading_preserves_generic_runtime_declaration(tmp_path: Path) 
     assert isinstance(model, FixedDir)
     model_file = model[0]
     assert isinstance(model_file, FixedFile)
-    failure = model_file.load()
-    assert isinstance(failure, TypeError) and str(failure) == em.Json.suffix(".num")
     assert isinstance(model_file.load(int), TypeError)
-    model_clash = model_file.load(str)
-    assert isinstance(model_clash, TypeError) and str(model_clash) == em.Load.subclass(model_file.path, "int", "str")
     bare = _bind(root, (File(name="fixed.num"),))
     assert isinstance(bare, FixedDir)
     bare_file = bare[0]
@@ -419,7 +370,36 @@ def test_callable_loading_preserves_generic_runtime_declaration(tmp_path: Path) 
     assert isinstance(used_model, Exception) and "no declared loader" not in str(used_model)
 
 
-def test_exact_root_and_fixed_explicit_inline_child_types(tmp_path: Path) -> None:
+def test_load_of_a_function_is_not_a_class(tmp_path: P, expect: E) -> None:
+    root = tmp_path / "root"
+    _touch(root, "fixed.num")
+
+    def decode(_path: P) -> int:
+        return 7
+
+    assert decode(root / "fixed.num") == 7
+    bound = _bind(root, (File(name="fixed.num", schema=decode),))
+    assert isinstance(bound, FixedDir)
+    expect(bound[0].load(int), TypeError)
+
+
+def test_load_rejects_num_suffix(tmp_path: P, expect: E) -> None:
+    root = tmp_path / "root"
+    _touch(root, "fixed.num")
+    bound = _bind(root, (File(name="fixed.num", schema=int),))
+    assert isinstance(bound, FixedDir)
+    expect(bound[0].load(), TypeError)
+
+
+def test_load_of_int_is_not_a_str(tmp_path: P, expect: E) -> None:
+    root = tmp_path / "root"
+    _touch(root, "fixed.num")
+    bound = _bind(root, (File(name="fixed.num", schema=int),))
+    assert isinstance(bound, FixedDir)
+    expect(bound[0].load(str), TypeError)
+
+
+def test_exact_root_and_fixed_explicit_inline_child_types(tmp_path: P) -> None:
     class Explicit(Schema):
         schema = {"leaf": "leaf.txt"}
 
@@ -440,7 +420,7 @@ def test_exact_root_and_fixed_explicit_inline_child_types(tmp_path: Path) -> Non
     assert not hasattr(bound.explicit, "kwargs")
 
 
-def test_repeated_schema_rhs_uses_shared_collection_and_dir_match_types(tmp_path: Path) -> None:
+def test_repeated_schema_rhs_uses_shared_collection_and_dir_match_types(tmp_path: P) -> None:
     class Item(Schema):
         schema = {"leaf": "leaf.txt"}
 
@@ -467,7 +447,7 @@ def test_repeated_schema_rhs_uses_shared_collection_and_dir_match_types(tmp_path
     assert isinstance(bound.explicit[0], Item)
 
 
-def test_bind_result_bool_and_empty_collection(tmp_path: Path) -> None:
+def test_bind_result_bool_and_empty_collection(tmp_path: P) -> None:
     class Empty(Schema):
         pass
 
@@ -482,7 +462,7 @@ def test_bind_result_bool_and_empty_collection(tmp_path: Path) -> None:
     assert not bound.parts
 
 
-def test_dangling_symlink_is_named(tmp_path: Path) -> None:
+def test_dangling_symlink_is_named(tmp_path: P) -> None:
     (tmp_path / "gone.png").symlink_to(tmp_path / "missing.png")
     (tmp_path / "note.txt").symlink_to(tmp_path / "missing.txt")
 
@@ -496,7 +476,7 @@ def test_dangling_symlink_is_named(tmp_path: Path) -> None:
     assert not isinstance(Pics.bind(tmp_path), MismatchErr)
 
 
-def test_bound_file_exists_rejects_raw_basename(tmp_path: Path) -> None:
+def test_bound_file_exists_rejects_raw_basename(tmp_path: P) -> None:
     _ = (tmp_path / "my-note.txt").write_text("n")
 
     class Named(Schema):
@@ -509,24 +489,31 @@ def test_bound_file_exists_rejects_raw_basename(tmp_path: Path) -> None:
         getattr(bound, "my-note.txt")
 
 
-def test_root_kind_validation_including_empty_schemas(tmp_path: Path) -> None:
+def _empty_and_filled(root: P) -> tuple[object, object]:
     class Empty(Schema):
         pass
 
     class Nonempty(Schema):
         schema = {"value": "value"}
 
-    missing = tmp_path / "missing"
+    return Empty.bind(root), Nonempty.bind(root)
+
+
+def test_missing_directory_is_expected_directory(tmp_path: P, expect: E) -> None:
+    empty, filled = _empty_and_filled(tmp_path / "missing")
+    expect(empty, MismatchErr)
+    assert isinstance(filled, MismatchErr) and str(filled) == str(empty)
+
+
+def test_file_root_is_expected_directory(tmp_path: P, expect: E) -> None:
     file_root = tmp_path / "file"
     file_root.write_text("x")
-    for schema in (Empty, Nonempty):
-        for root in (missing, file_root):
-            mismatch = schema.bind(root)
-            assert isinstance(mismatch, MismatchErr)
-            assert str(mismatch) == em.Bind.directory(root)
+    empty, filled = _empty_and_filled(file_root)
+    expect(empty, MismatchErr)
+    assert isinstance(filled, MismatchErr) and str(filled) == str(empty)
 
 
-def test_dir_schema_has_no_runtime_merge_or_second_binding(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_dir_schema_has_no_runtime_merge_or_second_binding(tmp_path: P, monkeypatch: MP) -> None:
     class Required(Schema):
         schema = {"parts": File(match=r"part-.+", min=1)}
 
@@ -542,10 +529,10 @@ def test_dir_schema_has_no_runtime_merge_or_second_binding(tmp_path: Path, monke
     nested = tmp_path / "root" / "nested"
     _touch(nested, "part-1", "extra-1")
     original = bind_mod.bind_children
-    visited: list[Path] = []
+    visited: list[P] = []
 
     def counted(
-        path: Path,
+        path: P,
         layout: DirLayout,
         cache: bind_mod._FsCache,
         *,
@@ -564,9 +551,7 @@ def test_dir_schema_has_no_runtime_merge_or_second_binding(tmp_path: Path, monke
     assert visited.count(nested) == 1
 
 
-def test_bind_cache_lists_each_lexical_path_once_across_overlapping_traversal(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_bind_cache_lists_each_lexical_path_once_across_overlapping_traversal(tmp_path: P, monkeypatch: MP) -> None:
     class Root(Schema):
         schema = {
             FILES: [File(match=r"root-.+", alias="roots", min=1)],
@@ -577,14 +562,14 @@ def test_bind_cache_lists_each_lexical_path_once_across_overlapping_traversal(
     root = tmp_path / "root"
     _touch(root, "root-one")
     _touch(root / "run-1", "part-one")
-    original = Path.iterdir
-    calls: list[Path] = []
+    original = P.iterdir
+    calls: list[P] = []
 
-    def counted(path: Path):
+    def counted(path: P):
         calls.append(path)
         return original(path)
 
-    monkeypatch.setattr(Path, "iterdir", counted)
+    monkeypatch.setattr(P, "iterdir", counted)
     first = Root.bind(root)
     assert isinstance(first, Root)
     assert calls.count(root) == 1 and calls.count(root / "run-1") == 1 and len(calls) == 2
@@ -595,7 +580,7 @@ def test_bind_cache_lists_each_lexical_path_once_across_overlapping_traversal(
     assert calls.count(root) == 1 and calls.count(root / "run-1") == 1 and len(calls) == 2
 
 
-def test_all_fixed_tree_does_not_list(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_all_fixed_tree_does_not_list(tmp_path: P, monkeypatch: MP) -> None:
     class Fixed(Schema):
         schema = {"fixed": "fixed", "nested": {"inside": "inside"}}
 
@@ -603,14 +588,14 @@ def test_all_fixed_tree_does_not_list(tmp_path: Path, monkeypatch: pytest.Monkey
     _touch(root, "fixed")
     _touch(root / "nested", "inside")
 
-    def fail(_path: Path):
+    def fail(_path: P):
         raise AssertionError("fixed binding listed a directory")
 
-    monkeypatch.setattr(Path, "iterdir", fail)
+    monkeypatch.setattr(P, "iterdir", fail)
     assert isinstance(Fixed.bind(root), Fixed)
 
 
-def test_bound_graph_is_immutable_history_and_new_bind_observes_changes(tmp_path: Path) -> None:
+def test_bound_graph_is_immutable_history_and_new_bind_observes_changes(tmp_path: P) -> None:
     class Root(Schema):
         schema = {
             "fixed": "fixed",
@@ -643,7 +628,7 @@ def test_bound_graph_is_immutable_history_and_new_bind_observes_changes(tmp_path
     assert isinstance(fresh_runs, Template) and len(fresh_runs) == 2
 
 
-def test_unsafe_directory_entry_is_skipped(tmp_path: Path) -> None:
+def test_unsafe_directory_entry_is_skipped(tmp_path: P) -> None:
     bad = "a\\b"
     _touch(tmp_path, bad, "ok.txt")
     files = _bind(tmp_path, (File(fmt="{stem}.txt"),))
@@ -668,9 +653,52 @@ def test_unsafe_directory_entry_is_skipped(tmp_path: Path) -> None:
     assert bad not in str(err)
 
 
-def test_parse_rejects_a_formatted_name_that_fails_the_regex(tmp_path: Path) -> None:
+def test_parse_rejects_a_formatted_name_that_fails_the_regex(tmp_path: P, expect: E) -> None:
     class Both(Schema):
         schema = {"parts": File(fmt="part-{n:d}.txt", match=r"part-1[.]txt", min=0)}
 
-    with pytest.raises(ValueError, match=re.escape(em.Parse.member("part-2.txt"))):
+    with pytest.raises(ValueError) as caught:
         Both.relative_to(tmp_path).parts.parse("part-2.txt")
+    expect(caught.value, ValueError)
+
+
+def test_expect_keeps_text_when_no_temp_root_is_set(expect: E) -> None:
+    snapshot_root.set("")
+    expect("kept")
+
+
+def test_expect_rejects_a_kind_that_is_not_a_type(expect: E) -> None:
+    with pytest.raises(AssertionError):
+        expect("kept", "nope")
+
+
+def _bound_box(tmp_path: P) -> Schema:
+    class Box(Schema):
+        schema = {"note": "note.txt", "logs": File(fmt="{stem}.log", min=0)}
+
+    _touch(tmp_path, "note.txt", "a.log")
+    bound = Box.bind(tmp_path)
+    assert isinstance(bound, Box)
+    return bound
+
+
+def test_str_of_a_node_matches_path(tmp_path: P) -> None:
+    bound = _bound_box(tmp_path)
+    assert str(bound) == str(P(bound))
+    assert str(bound.note) == str(P(bound.note))
+
+
+def test_repr_of_bound_schema_is_box(tmp_path: P, expect: E) -> None:
+    expect(repr(_bound_box(tmp_path)))
+
+
+def test_repr_of_fixed_file_is_note_txt(tmp_path: P, expect: E) -> None:
+    expect(repr(_bound_box(tmp_path).note))
+
+
+def test_repr_of_template_includes_count(tmp_path: P, expect: E) -> None:
+    expect(repr(_bound_box(tmp_path).logs))
+
+
+def test_str_of_template_is_the_directory(tmp_path: P, expect: E) -> None:
+    expect(str(_bound_box(tmp_path).logs))

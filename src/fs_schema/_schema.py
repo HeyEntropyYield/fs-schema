@@ -134,6 +134,10 @@ class _Fixed:
     def __str__(self) -> str:
         return str(self.path)
 
+    @override
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}({str(self.path)!r})"
+
     def __lt__(self, other: object) -> bool:
         path = getattr(other, "path", None)
         if not isinstance(path, Path):
@@ -269,6 +273,13 @@ class _MatchSeq(Sequence[_M_co], Generic[_M_co]):
     def __fspath__(self) -> str:
         return os.fspath(self.path)
 
+    @override
+    def __str__(self) -> str:
+        return str(self.path)
+
+    @override
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}({str(self.path)!r}, n={len(self._matches)})"
     def _with_matches(self, matches: Sequence[_M_co]) -> Self:
         return type(self)(self.path, matches, self._names, scope=self.scope)
 
