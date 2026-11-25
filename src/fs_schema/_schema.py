@@ -280,6 +280,7 @@ class _MatchSeq(Sequence[_M_co], Generic[_M_co]):
     @override
     def __repr__(self) -> str:
         return f"{type(self).__name__}({str(self.path)!r}, n={len(self._matches)})"
+
     def _with_matches(self, matches: Sequence[_M_co]) -> Self:
         return type(self)(self.path, matches, self._names, scope=self.scope)
 

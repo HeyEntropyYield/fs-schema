@@ -1,0 +1,10 @@
+# serializer version: 1
+# name: test_strict_zero_arms_names_the_empty_slot
+  'xor has no layouts: <root>/strict/slot'
+# ---
+# name: test_xor_common_file_alone_names_missing_stamp_json_and_frame_png
+  '''
+  expected file: <root>/slot/stamp.json
+  expected file: <root>/slot/frame.png
+  '''
+# ---

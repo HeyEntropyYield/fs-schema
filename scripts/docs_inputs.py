@@ -26,7 +26,8 @@ from ._io import TextWriter
 REPO = Path(__file__).resolve().parents[1]
 _SNIPPET = re.compile(r'--8<-- "([^"]+)"')
 _GENERATE = re.compile(r"<!-- generate: (\S+) from (.+?) -->")
-_PATHS = re.compile(r"(?m)^(?P<indent>[ \t]*)paths:\n(?P<body>(?:(?P=indent)  - .+\n)+)")
+# Indent is spaces or tabs. The list step is two spaces or one tab
+_PATHS = re.compile(r"(?m)^(?P<indent>[ \t]*)paths:\n(?P<body>(?:(?P=indent)(?:  |\t)- .+\n)+)")
 # Globs and the workflow file itself are not snippet targets. The closure must
 # still be listed beside them or a master push skips the deploy.
 _ALWAYS = frozenset({"docs/**", "zensical.toml", ".github/workflows/docs.yml"})

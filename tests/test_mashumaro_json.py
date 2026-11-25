@@ -15,6 +15,23 @@ from fs_schema import _errmsg as em
 from fs_schema import _mashumaro_json, _schema
 
 
+def _block(module: str, message: str):
+    real = builtins.__import__
+
+    def fake(
+        name: str,
+        globals: dict[str, object] | None = None,
+        locals: dict[str, object] | None = None,
+        fromlist: tuple[str, ...] = (),
+        level: int = 0,
+    ) -> object:
+        if name == module:
+            raise ModuleNotFoundError(message, name=module.split(".", 1)[0])
+        return real(name, globals, locals, fromlist, level)
+
+    return fake
+
+
 @dataclass
 class Child:
     count: int
@@ -59,21 +76,8 @@ def test_orjson_backend_and_stdlib_fallback(tmp_path: Path, monkeypatch: pytest.
     encoder, decoder = _mashumaro_json._json_codecs_exn(Manifest)
     assert type(encoder).__module__ == type(decoder).__module__ == "mashumaro.codecs.orjson"
 
-    real_import = builtins.__import__
-
-    def without_orjson(
-        name: str,
-        globals: dict[str, object] | None = None,
-        locals: dict[str, object] | None = None,
-        fromlist: tuple[str, ...] = (),
-        level: int = 0,
-    ) -> object:
-        if name == "orjson":
-            raise ModuleNotFoundError("blocked orjson", name="orjson")
-        return real_import(name, globals, locals, fromlist, level)
-
     with monkeypatch.context() as import_patch:
-        import_patch.setattr(builtins, "__import__", without_orjson)
+        import_patch.setattr(builtins, "__import__", _block("orjson", "blocked orjson"))
         fallback_encoder, fallback_decoder = _mashumaro_json._json_codecs_exn(Manifest)
         path = tmp_path / "fallback.json"
         fss.put(path, Manifest("a", []))
@@ -82,22 +86,10 @@ def test_orjson_backend_and_stdlib_fallback(tmp_path: Path, monkeypatch: pytest.
 
 
 def test_missing_mashumaro_error_names_extra(monkeypatch: pytest.MonkeyPatch) -> None:
-    real_import = builtins.__import__
-
-    def without_mashumaro(
-        name: str,
-        globals: dict[str, object] | None = None,
-        locals: dict[str, object] | None = None,
-        fromlist: tuple[str, ...] = (),
-        level: int = 0,
-    ) -> object:
-        if name == "mashumaro.codecs.json":
-            raise ModuleNotFoundError("blocked mashumaro", name="mashumaro")
-        return real_import(name, globals, locals, fromlist, level)
-
+    blocked = _block("mashumaro.codecs.json", "blocked mashumaro")
     with monkeypatch.context() as import_patch:
-        import_patch.setattr(builtins, "__import__", without_mashumaro)
-        assert without_mashumaro("json").__name__ == "json"
+        import_patch.setattr(builtins, "__import__", blocked)
+        assert blocked("json").__name__ == "json"
         with pytest.raises(TypeError, match=re.escape(em.Json.EXTRA)):
             _mashumaro_json._json_codecs_exn(Manifest)
 

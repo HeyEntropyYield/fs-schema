@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 from beartype.roar import BeartypeCallHintParamViolation
+from tests.conftest import Expect as E
 
 from fs_schema import Dir, Match, MismatchErr, Schema, is_mismatch, raise_mismatch, xor
 from fs_schema import _errmsg as em
@@ -130,8 +131,7 @@ def test_xor_exact_dir_first_success_keeps_only_that_arm(tmp_path: Path) -> None
     assert type(hit) is Stamped
     assert hit.body.path.name == "body.txt"
     assert hit.stamp.path.name == "stamp.json"
-    with pytest.raises(AttributeError):
-        _ = hit.frame
+    assert not hasattr(hit, "frame")
 
 
 def test_xor_tries_the_next_arm_after_the_first_fails(tmp_path: Path) -> None:
@@ -145,16 +145,10 @@ def test_xor_tries_the_next_arm_after_the_first_fails(tmp_path: Path) -> None:
     assert hit.frame.path.name == "frame.png"
 
 
-def test_xor_common_file_alone_matches_no_arm(tmp_path: Path) -> None:
+def test_xor_common_file_alone_names_missing_stamp_json_and_frame_png(tmp_path: Path, expect: E) -> None:
     slot = tmp_path / "slot"
     _file(slot, "body.txt")
-
-    err = Slot.bind(tmp_path)
-    assert is_mismatch(err)
-    assert isinstance(err, MismatchErr)
-    text = str(err)
-    assert "stamp.json" in text
-    assert "frame.png" in text
+    expect(Slot.bind(tmp_path), MismatchErr)
 
 
 def test_xor_three_arms_two_share_a_base_follow_definition_order(tmp_path: Path) -> None:
@@ -180,8 +174,7 @@ def test_xor_three_arms_two_share_a_base_follow_definition_order(tmp_path: Path)
     assert isinstance(first, Match)
     assert not isinstance(first, ArmB)
     assert first.a.path.name == "a.txt"
-    with pytest.raises(AttributeError):
-        _ = first.b
+    assert not hasattr(first, "b")
     assert isinstance(second, ArmB)
     assert not isinstance(second, ArmA)
     assert isinstance(third, ArmC)
@@ -238,10 +231,10 @@ def test_xor_one_arm_binds_and_zero_arms_fail_unless_skipped(tmp_path: Path) -> 
     _file(tmp_path / "skip" / "4", "body.txt")
     assert list(raise_mismatch(ZeroSkip.bind(tmp_path / "skip")).items) == []
 
+
+def test_strict_zero_arms_names_the_empty_slot(tmp_path: Path, expect: E) -> None:
     (tmp_path / "strict" / "slot").mkdir(parents=True)
-    err = ZeroStrict.bind(tmp_path / "strict")
-    assert is_mismatch(err)
-    assert em.Xor.empty(tmp_path / "strict" / "slot") in str(err)
+    expect(ZeroStrict.bind(tmp_path / "strict"), MismatchErr)
 
 
 def test_xor_positional_and_sequence_rhs_share_first_success(tmp_path: Path) -> None:
@@ -282,8 +275,7 @@ def test_xor_positional_and_sequence_rhs_share_first_success(tmp_path: Path) -> 
     _file(dict_slot, "frame.png")
     dictated = raise_mismatch(ByDict.bind(tmp_path / "dicts")).slot
     assert dictated.frame.path.name == "frame.png"
-    with pytest.raises(AttributeError):
-        _ = dictated.stamp
+    assert not hasattr(dictated, "stamp")
 
 
 def test_xor_plan_keeps_every_arm(tmp_path: Path) -> None:
@@ -388,12 +380,9 @@ def test_xor_bound_branch_is_those_matches(tmp_path: Path) -> None:
     assert bound.runs.other.get(-1) is None
     assert Results.runs.note is Letter
     assert Results.relative_to(tmp_path).runs.format(n=3).note.body.path.name == "body.txt"
-    with pytest.raises(AttributeError):
-        _ = notes.parse(tmp_path)
-    with pytest.raises(AttributeError):
-        _ = notes.format
-    with pytest.raises(AttributeError):
-        _ = bound.runs.nope
+    assert not hasattr(notes, "parse")
+    assert not hasattr(notes, "format")
+    assert not hasattr(bound.runs, "nope")
 
 
 def test_xor_branch_cannot_hide_a_collection_attribute() -> None:

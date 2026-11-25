@@ -82,14 +82,14 @@ def test_files_is_the_single_identity_token() -> None:
 
 
 @params(("kwargs", "message"), [
-    ("empty", {}, em.Node.NEEDS),
-    ("unclosed", {"fmt": "{unclosed"}, "expected .}."),
-    ("bad match", {"match": "("}, "unterminated subpattern"),
-    ("name and fmt", {"name": "value", "fmt": "{value}"}, em.Node.NAME_FMT),
-    ("negative min", {"name": "value", "min": -1}, em.Node.MIN),
-    ("max below min", {"fmt": "{value}", "min": 2, "max": 1}, em.Node.MAX),
-    ("exact max", {"name": "value", "max": 2}, em.Node.EXACT_MAX),
-    ("exact min", {"name": "value", "min": 2}, em.Node.EXACT_MIN),
+  ("empty", {}, em.Node.NEEDS),
+  ("unclosed", {"fmt": "{unclosed"}, "expected .}."),
+  ("bad match", {"match": "("}, "unterminated subpattern"),
+  ("name and fmt", {"name": "value", "fmt": "{value}"}, em.Node.NAME_FMT),
+  ("negative min", {"name": "value", "min": -1}, em.Node.MIN),
+  ("max below min", {"fmt": "{value}", "min": 2, "max": 1}, em.Node.MAX),
+  ("exact max", {"name": "value", "max": 2}, em.Node.EXACT_MAX),
+  ("exact min", {"name": "value", "min": 2}, em.Node.EXACT_MIN),
 ])  # fmt: skip
 def test_declaration_semantic_failures(kwargs: dict[str, object], message: str) -> None:
     with pytest.raises(re.error if kwargs.get("match") == "(" else ValueError, match=message):

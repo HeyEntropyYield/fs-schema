@@ -60,10 +60,8 @@ def test_named_plan(tmp_path: Path) -> None:
     assert data.table.f.path == data.frame.f.path
     assert data.table.data.path.name == "data.json"
     assert data.frame.log.path.name == "log.txt"
-    with pytest.raises(AttributeError):
-        _ = data.f
-    with pytest.raises(AttributeError):
-        _ = data.data
+    assert not hasattr(data, "f")
+    assert not hasattr(data, "data")
     with pytest.raises(IndexError):
         _ = data[0]
     with pytest.raises(TypeError, match=em.Xor.single(tmp_path / "recv")):
@@ -80,12 +78,10 @@ def test_open(tmp_path: Path) -> None:
     assert data[0].data.path.name == "data.json"
     assert data[1].log.path.name == "log.txt"
     assert data.f.path.name == "file.json"
-    with pytest.raises(AttributeError):
-        _ = data.file_json
+    assert not hasattr(data, "file_json")
     assert data.data.path.name == "data.json"
     assert data.log.path.name == "log.txt"
-    with pytest.raises(AttributeError):
-        _ = data.table
+    assert not hasattr(data, "table")
 
 
 def test_unnamed_fmt_without_alias_is_not_a_clash(tmp_path: Path) -> None:
@@ -148,8 +144,7 @@ def test_arm_key(tmp_path: Path) -> None:
     data = Arm.relative_to(tmp_path).recv
     assert data.f.f.path.name == "file.json"
     assert data.f.data.path.name == "data.json"
-    with pytest.raises(AttributeError):
-        _ = data.data
+    assert not hasattr(data, "data")
 
 
 def test_inline(tmp_path: Path) -> None:
@@ -174,10 +169,8 @@ def test_bind(tmp_path: Path) -> None:
     assert not isinstance(hit, Child2)
     assert hit.f.path.name == "file.json"
     assert hit.data.path.name == "data.json"
-    with pytest.raises(AttributeError):
-        _ = hit.table
-    with pytest.raises(AttributeError):
-        _ = hit.log
+    assert not hasattr(hit, "table")
+    assert not hasattr(hit, "log")
 
 
 def test_fmt(tmp_path: Path) -> None:
@@ -188,8 +181,7 @@ def test_fmt(tmp_path: Path) -> None:
     hit = raise_mismatch(Boxed.bind(tmp_path)).recv[0]
     assert isinstance(hit, Child2)
     assert hit.log.path.name == "log.txt"
-    with pytest.raises(AttributeError):
-        _ = hit.frame
+    assert not hasattr(hit, "frame")
 
 
 def test_miss(tmp_path: Path) -> None:

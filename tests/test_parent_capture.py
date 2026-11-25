@@ -1,11 +1,14 @@
 # pyright: reportPrivateUsage=false, reportUnknownMemberType=false, reportUnknownArgumentType=false
 # pyright: reportAttributeAccessIssue=false, reportIndexIssue=false, reportUnknownVariableType=false
+# pyright: reportUnknownLambdaType=false
 import re
 import sys
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
 import pytest
+from pytest_params import params
 
 from fs_schema import Dir, File, Schema, raise_mismatch
 from fs_schema import _errmsg as em
@@ -46,17 +49,39 @@ class Holder(Schema):
     schema = {Dir(alias="days", fmt="{ts:%Y%m%d}", min=0): Plain}
 
 
+def _rows(fmt: str) -> type[Schema]:
+    class Rows(Schema):
+        schema = {Dir(alias="rows", fmt=fmt, min=0): {}}
+
+    return Rows
+
+
+def _dirs(root: Path, *names: str) -> None:
+    for name in names:
+        (root / name).mkdir(parents=True)
+
+
+def _reject(name: str, schema: Callable[[], object], error: type[Exception], match: str) -> None:
+    with pytest.raises(error, match=re.escape(match)):
+        type(name, (Schema,), {"schema": schema()})
+
+
 def _write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
 
 
-def test_ref_without_an_ancestor_is_a_declaration_error() -> None:
-    detail = em.Schema.Body.decl("log", em.Schema.Body.unbound("ts"))
-    with pytest.raises(TypeError, match=re.escape(em.Schema.text("Alone", detail))):
-
-        class Alone(Schema):  # pyright: ignore[reportUnusedClass]
-            schema = {"log": "<ts>.log"}
+@params(("name", "schema", "error", "match"), [
+  ("alone", "Alone", lambda: {"log": "<ts>.log"}, TypeError, em.Schema.text("Alone", em.Schema.Body.decl("log", em.Schema.Body.unbound("ts")))),
+  ("mixed_same", "MixedSame", lambda: {Dir(alias="rows", fmt="{n:d}_<n:%Y%m%d>", min=0): {}}, TypeError, em.Schema.Body.spec("n")),
+  ("empty", "EmptyOverride", lambda: {Dir(alias="rows", fmt="{n:d}_<n:>", min=0): {}}, TypeError, em.Schema.Body.spec("n")),
+  ("unbound", "UnboundPair", lambda: {Dir(alias="rows", fmt="<n>_<n>", min=0): {}}, TypeError, em.Schema.Body.unbound("n")),
+  ("under", "Under", lambda: {Dir(alias="rows", fmt="{_n}_<_n>", min=0): {}}, ValueError, em.Fmt.field("_n")),
+  ("mixed", "Mixed", lambda: {Dir(alias="rows", fmt="{n:d}", min=0): {"page": "<n:%Y%m%d>.txt"}}, TypeError, em.Schema.Body.spec("n")),
+  ("words", "Words", lambda: {Dir(alias="rows", fmt="{label}", min=0): {"page": "<label:d>.txt"}}, TypeError, em.Schema.Body.spec("label")),
+])  # fmt: skip
+def test_declaration_rejected(name: str, schema: Callable[[], object], error: type[Exception], match: str) -> None:
+    _reject(name, schema, error, match)
 
 
 def test_same_node_ref_repeats_its_field(tmp_path: Path) -> None:
@@ -97,11 +122,6 @@ def test_same_node_ref_repeats_its_field(tmp_path: Path) -> None:
         schema = {Dir(alias="rows", fmt="{n:d}_<n:d>", min=0): {}}
 
     assert Copied.relative_to(tmp_path / "copy").rows.format(n=1).path.name == "1_1"
-
-    with pytest.raises(TypeError, match=re.escape(em.Schema.Body.spec("n"))):
-
-        class MixedSame(Schema):  # pyright: ignore[reportUnusedClass]
-            schema = {Dir(alias="rows", fmt="{n:d}_<n:%Y%m%d>", min=0): {}}
 
     class Padded(Schema):
         schema = {Dir(alias="rows", fmt="{n:d}_<n:02d>", min=0): {}}
@@ -145,111 +165,70 @@ def test_same_string_ref_keeps_a_literal_bracket(tmp_path: Path) -> None:
 
 
 def test_repeat_edges(tmp_path: Path) -> None:
-    with pytest.raises(TypeError, match=re.escape(em.Schema.Body.spec("n"))):
-
-        class EmptyOverride(Schema):  # pyright: ignore[reportUnusedClass]
-            schema = {Dir(alias="rows", fmt="{n:d}_<n:>", min=0): {}}
-
-    with pytest.raises(TypeError, match=re.escape(em.Schema.Body.unbound("n"))):
-
-        class UnboundPair(Schema):  # pyright: ignore[reportUnusedClass]
-            schema = {Dir(alias="rows", fmt="<n>_<n>", min=0): {}}
-
-    class Inherit(Schema):
-        schema = {Dir(alias="rows", fmt="{n:02d}_<n>", min=0): {}}
-
+    Inherit = _rows("{n:02d}_<n>")
     assert Inherit.relative_to(tmp_path / "inh").rows.format(n=1).path.name == "01_01"
     inh = tmp_path / "inh-bind"
-    for name in ("01_01", "01_1", "1_01", "1_1"):
-        (inh / name).mkdir(parents=True)
+    _dirs(inh, "01_01", "01_1", "1_01", "1_1")
     bound = raise_mismatch(Inherit.bind(inh))
     assert sorted(node.path.name for node in bound.rows) == ["01_01", "01_1", "1_01", "1_1"]
     assert [node.kwargs["n"] for node in bound.rows] == [1, 1, 1, 1]
 
-    class Day(Schema):
-        schema = {Dir(alias="rows", fmt="{ts:%m%d}_<ts>", min=0): {}}
-
+    Day = _rows("{ts:%m%d}_<ts>")
     assert Day.relative_to(tmp_path / "day").rows.format(ts=WHEN).path.name == "0101_0101"
     (tmp_path / "day-bind" / "0101_0101").mkdir(parents=True)
     # %m%d has no year, so parse fills the current year and both sides still match
     assert raise_mismatch(Day.bind(tmp_path / "day-bind")).rows[0].kwargs["ts"] == datetime(datetime.now().year, 1, 1)
 
-    class RefFirst(Schema):
-        schema = {Dir(alias="rows", fmt="<n:02d>_{n:d}", min=0): {}}
-
+    RefFirst = _rows("<n:02d>_{n:d}")
     assert RefFirst.relative_to(tmp_path / "first").rows.format(n=1).path.name == "01_1"
     first = tmp_path / "first-bind"
-    for name in ("01_1", "1_1", "01_01", "1_01"):
-        (first / name).mkdir(parents=True)
+    _dirs(first, "01_1", "1_1", "01_01", "1_01")
     bound = raise_mismatch(RefFirst.bind(first))
     assert sorted(node.path.name for node in bound.rows) == ["01_01", "01_1", "1_01", "1_1"]
 
-    class Twice(Schema):
-        schema = {Dir(alias="rows", fmt="{n:d}_<n>_<n:02d>", min=0): {}}
-
+    Twice = _rows("{n:d}_<n>_<n:02d>")
     assert Twice.relative_to(tmp_path / "twice").rows.format(n=1).path.name == "1_1_01"
     twice = tmp_path / "twice-bind"
-    for name in ("1_1_01", "1_1_1", "1_2_01"):
-        (twice / name).mkdir(parents=True)
+    _dirs(twice, "1_1_01", "1_1_1", "1_2_01")
     bound = raise_mismatch(Twice.bind(twice))
     assert sorted(node.path.name for node in bound.rows) == ["1_1_01", "1_1_1"]
     assert [node.kwargs["n"] for node in bound.rows] == [1, 1]
 
-    class Pair(Schema):
-        schema = {Dir(alias="rows", fmt="{a:d}_{b}_<b>_<a:02d>", min=0): {}}
-
+    Pair = _rows("{a:d}_{b}_<b>_<a:02d>")
     assert Pair.relative_to(tmp_path / "pair").rows.format(a=1, b="x").path.name == "1_x_x_01"
     pair = tmp_path / "pair-bind"
-    for name in ("1_x_x_01", "1_x_y_01", "1_x_x_1"):
-        (pair / name).mkdir(parents=True)
+    _dirs(pair, "1_x_x_01", "1_x_y_01", "1_x_x_1")
     bound = raise_mismatch(Pair.bind(pair))
     assert sorted(node.path.name for node in bound.rows) == ["1_x_x_01", "1_x_x_1"]
     assert bound.rows[0].kwargs["a"] == 1 and bound.rows[0].kwargs["b"] == "x"
 
-    class Positional(Schema):
-        schema = {Dir(alias="rows", fmt="{}_{n:d}_<n>", min=0): {}}
-
+    Positional = _rows("{}_{n:d}_<n>")
     assert Positional.relative_to(tmp_path / "pos").rows.format("z", n=1).path.name == "z_1_1"
     pos = tmp_path / "pos-bind"
-    (pos / "z_1_1").mkdir(parents=True)
-    (pos / "z_1_2").mkdir()
+    _dirs(pos, "z_1_1", "z_1_2")
     bound = raise_mismatch(Positional.bind(pos))
     assert [node.path.name for node in bound.rows] == ["z_1_1"]
     assert bound.rows[0].args == ("z",)
     assert bound.rows[0].kwargs["n"] == 1
 
-    class Wide(Schema):
-        schema = {Dir(alias="rows", fmt="{n:d}_<n:02d>", min=0): {}}
-
+    Wide = _rows("{n:d}_<n:02d>")
     wide = tmp_path / "wide"
-    for name in ("1_001", "1_01", "1_1", "1_2"):
-        (wide / name).mkdir(parents=True)
+    _dirs(wide, "1_001", "1_01", "1_1", "1_2")
     bound = raise_mismatch(Wide.bind(wide))
     assert sorted(node.path.name for node in bound.rows) == ["1_01", "1_1"]
 
-    class Glued(Schema):
-        schema = {Dir(alias="rows", fmt="{n:d}<n:02d>", min=0): {}}
-
+    Glued = _rows("{n:d}<n:02d>")
     assert Glued.relative_to(tmp_path / "glue").rows.format(n=1).path.name == "101"
     (tmp_path / "glue-bind" / "101").mkdir(parents=True)
     assert list(raise_mismatch(Glued.bind(tmp_path / "glue-bind")).rows) == []
 
-    with pytest.raises(ValueError, match=re.escape(em.Fmt.field("_n"))):
-
-        class Under(Schema):  # pyright: ignore[reportUnusedClass]
-            schema = {Dir(alias="rows", fmt="{_n}_<_n>", min=0): {}}
-
-    class Swapped(Schema):
-        schema = {Dir(alias="rows", fmt="{ts:%m%d}_<ts:%d%m>", min=0): {}}
-
+    Swapped = _rows("{ts:%m%d}_<ts:%d%m>")
     assert Swapped.relative_to(tmp_path / "swap").rows.format(ts=OTHER).path.name == "0102_0201"
     (tmp_path / "swap-bind" / "0102_0201").mkdir(parents=True)
     swapped = raise_mismatch(Swapped.bind(tmp_path / "swap-bind")).rows[0]
     assert swapped.kwargs["ts"] == datetime(datetime.now().year, 1, 2)
 
-    class YearOnly(Schema):
-        schema = {Dir(alias="rows", fmt="{ts:%m%d}_<ts:%Y>", min=0): {}}
-
+    YearOnly = _rows("{ts:%m%d}_<ts:%Y>")
     assert YearOnly.relative_to(tmp_path / "year").rows.format(ts=WHEN).path.name == "0101_1970"
     (tmp_path / "year-bind" / "0101_1970").mkdir(parents=True)
     assert list(raise_mismatch(YearOnly.bind(tmp_path / "year-bind")).rows) == []
@@ -284,18 +263,6 @@ def test_repeat_edges(tmp_path: Path) -> None:
     bound = raise_mismatch(Foreign.bind(tmp_path / "for-bind"))
     assert sorted(node.path.name for node in bound.outer[0].rows) == [f"{STAMP}_1", f"{STAMP}_2"]
     assert [node.kwargs["n"] for node in bound.outer[0].rows] == [1, 2]
-
-
-def test_override_spec_must_match_the_value_kind() -> None:
-    with pytest.raises(TypeError, match=re.escape(em.Schema.Body.spec("n"))):
-
-        class Mixed(Schema):  # pyright: ignore[reportUnusedClass]
-            schema = {Dir(alias="rows", fmt="{n:d}", min=0): {"page": "<n:%Y%m%d>.txt"}}
-
-    with pytest.raises(TypeError, match=re.escape(em.Schema.Body.spec("label"))):
-
-        class Words(Schema):  # pyright: ignore[reportUnusedClass]
-            schema = {Dir(alias="rows", fmt="{label}", min=0): {"page": "<label:d>.txt"}}
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows forbids < and > in file names")

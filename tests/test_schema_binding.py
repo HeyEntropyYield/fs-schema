@@ -471,16 +471,14 @@ def test_bind_result_bool_and_empty_collection(tmp_path: P) -> None:
     assert not bound.parts
 
 
-def test_dangling_symlink_is_named(tmp_path: P) -> None:
+def test_dangling_symlink_is_named_gone_png(tmp_path: P, expect: E) -> None:
     (tmp_path / "gone.png").symlink_to(tmp_path / "missing.png")
     (tmp_path / "note.txt").symlink_to(tmp_path / "missing.txt")
 
     class Pics(Schema):
         schema = {"images": File(match=r".+\.png", min=1)}
 
-    err = Pics.bind(tmp_path)
-    assert isinstance(err, MismatchErr)
-    assert "gone.png" in str(err)
+    expect(Pics.bind(tmp_path), MismatchErr)
     (tmp_path / "here.png").write_bytes(b"png")
     assert not isinstance(Pics.bind(tmp_path), MismatchErr)
 

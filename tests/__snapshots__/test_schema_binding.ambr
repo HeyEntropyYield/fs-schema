@@ -18,6 +18,9 @@
 # name: test_bind_single_failure_is_one_line
   'expected file: <root>/missing'
 # ---
+# name: test_dangling_symlink_is_named_gone_png
+  'expected 1..unbounded matches for defn 0, found 0 (dangling: gone.png): <root>'
+# ---
 # name: test_expect_keeps_text_without_a_temp_path
   'kept'
 # ---

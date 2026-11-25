@@ -150,10 +150,10 @@ def test_link_to_leaves_the_previous_file_when_the_link_fails(tmp_path: Path) ->
 
 
 @params(("follow", "clean"), [
-    ("follow", True, False),
-    ("follow and clean", True, True),
-    ("link", False, False),
-    ("link and clean", False, True),
+  ("follow", True, False),
+  ("follow and clean", True, True),
+  ("link", False, False),
+  ("link and clean", False, True),
 ])  # fmt: skip
 def test_copy_to_file_follow_and_clean(tmp_path: Path, follow: bool, clean: bool) -> None:
     real = tmp_path / "real.txt"
@@ -221,9 +221,9 @@ def test_copy_to_clean_unlinks_a_file_or_symlink(tmp_path: Path) -> None:
 
 
 @params("layout", [
-    ("same", "same"),
-    ("dest inside source", "dest-inside-source"),
-    ("source inside dest", "source-inside-dest"),
+  ("same", "same"),
+  ("dest inside source", "dest-inside-source"),
+  ("source inside dest", "source-inside-dest"),
 ])  # fmt: skip
 def test_copy_to_refuses_overlapping_paths(tmp_path: Path, layout: str) -> None:
     src = tmp_path / "src"

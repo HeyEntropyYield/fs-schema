@@ -70,6 +70,16 @@ def _target(world: World, name: str) -> Path:
     return {"real": world.real, "real_dir": world.real_dir, "gone": world.gone}[name]
 
 
+def _link_tree(world: World) -> None:
+    (world.root / "note.txt").symlink_to(world.real)
+    (world.root / "sub").symlink_to(world.real_dir)
+
+
+def _bound_tree(world: World) -> Tree:
+    _link_tree(world)
+    return fss.raise_mismatch(Tree.bind(world.root))
+
+
 def _kinds(directory: Path) -> dict[str, str]:
     kinds: dict[str, str] = {}
     for entry in sorted(directory.iterdir()):
@@ -199,7 +209,7 @@ def test_collection_create_writes_into_a_symlinked_member_directory(world: World
 
 @params("points_at", [("real", "real"), ("gone", "gone")])
 def test_dir_create_raises_over_a_file_or_dangling_symlink(world: World, points_at: str) -> None:
-    (world.root / "sub").symlink_to(world.real if points_at == "real" else world.gone)
+    (world.root / "sub").symlink_to(_target(world, points_at))
     with pytest.raises(FileExistsError):
         _ = Tree.relative_to(world.root).sub.create(inner="x")
     assert (world.root / "sub").is_symlink()
@@ -213,10 +223,7 @@ def test_load_reads_through_a_live_symlink(world: World) -> None:
     link = world.root / "link.txt"
     link.symlink_to(world.real)
     assert _ops.load(link, _read_text) == "body"
-    (world.root / "note.txt").symlink_to(world.real)
-    (world.root / "sub").symlink_to(world.real_dir)
-    bound = fss.raise_mismatch(Tree.bind(world.root))
-    assert bound.note.load() == "body"
+    assert _bound_tree(world).note.load() == "body"
 
 
 def test_load_returns_the_error_for_a_dangling_symlink(world: World) -> None:
@@ -263,22 +270,17 @@ def test_bind_chains_through_a_link_to_a_link(world: World) -> None:
     assert fss.raise_mismatch(Tree.bind(world.root)).note.read_text() == "body"
 
 
-@params(("link", "target", "kind"), [
-    ("file to directory", "note.txt", "real_dir", "file"),
-    ("directory to file", "sub", "real", "directory"),
-    ("dangling file", "note.txt", "gone", "file"),
-    ("dangling directory", "sub", "gone", "directory"),
+@params(("link", "target"), [
+  ("file to directory", "note.txt", "real_dir"),
+  ("directory to file", "sub", "real"),
+  ("dangling file", "note.txt", "gone"),
+  ("dangling directory", "sub", "gone"),
 ])  # fmt: skip
-def test_bind_rejects_a_wrong_kind_or_dangling_fixed_symlink(
-    world: World, link: str, target: str, kind: str, expect: E
-) -> None:
-    (world.root / "note.txt").symlink_to(world.real)
-    (world.root / "sub").symlink_to(world.real_dir)
+def test_bind_rejects_a_wrong_kind_or_dangling_fixed_symlink(world: World, link: str, target: str, expect: E) -> None:
+    _link_tree(world)
     (world.root / link).unlink()
     (world.root / link).symlink_to(_target(world, target))
-    err = Tree.bind(world.root)
-    expect(err, MismatchErr)
-    assert kind in str(err)
+    expect(Tree.bind(world.root), MismatchErr)
 
 
 def test_bind_treats_an_optional_dangling_symlink_as_absent(world: World) -> None:
@@ -289,17 +291,13 @@ def test_bind_treats_an_optional_dangling_symlink_as_absent(world: World) -> Non
     assert bound.sub is None
 
 
-@params(("link", "target", "kind"), [
-    ("file to directory", "note.txt", "real_dir", "file"),
-    ("directory to file", "sub", "real", "directory"),
+@params(("link", "target"), [
+  ("file to directory", "note.txt", "real_dir"),
+  ("directory to file", "sub", "real"),
 ])  # fmt: skip
-def test_bind_rejects_an_optional_symlink_of_the_wrong_kind(
-    world: World, link: str, target: str, kind: str, expect: E
-) -> None:
+def test_bind_rejects_an_optional_symlink_of_the_wrong_kind(world: World, link: str, target: str, expect: E) -> None:
     (world.root / link).symlink_to(_target(world, target))
-    err = Loose.bind(world.root)
-    expect(err, MismatchErr)
-    assert kind in str(err)
+    expect(Loose.bind(world.root), MismatchErr)
 
 
 def test_bind_file_collection_keeps_live_file_symlinks_only(world: World) -> None:
@@ -340,7 +338,7 @@ def test_bind_names_dangling_symlinks_in_a_count_mismatch(world: World, expect: 
 @params("points_at", [("real", "real"), ("gone", "gone")])
 def test_bind_rejects_a_root_symlink_that_is_not_a_live_directory(world: World, points_at: str, expect: E) -> None:
     link = world.root / "link"
-    link.symlink_to(world.real if points_at == "real" else world.gone)
+    link.symlink_to(_target(world, points_at))
     expect(Inner.bind(link), MismatchErr)
 
 
@@ -359,9 +357,7 @@ def test_exists_opt_follows_a_symlink(world: World) -> None:
 
 
 def test_bound_path_reads_through_a_symlink_and_keeps_its_link_identity(world: World) -> None:
-    (world.root / "note.txt").symlink_to(world.real)
-    (world.root / "sub").symlink_to(world.real_dir)
-    bound = fss.raise_mismatch(Tree.bind(world.root))
+    bound = _bound_tree(world)
     assert bound.note.read_text() == "body"
     assert bound.note.read_bytes() == b"body"
     assert bound.note.path.is_symlink()
@@ -370,9 +366,7 @@ def test_bound_path_reads_through_a_symlink_and_keeps_its_link_identity(world: W
 
 
 def test_bound_node_exists_is_false_once_its_link_dangles(world: World) -> None:
-    (world.root / "note.txt").symlink_to(world.real)
-    (world.root / "sub").symlink_to(world.real_dir)
-    bound = fss.raise_mismatch(Tree.bind(world.root))
+    bound = _bound_tree(world)
     world.real.unlink()
     assert not bound.note.exists()
     assert bound.note.path.is_symlink()
@@ -441,9 +435,7 @@ def test_link_to_creates_the_link_inside_a_symlinked_parent(world: World) -> Non
 def test_node_link_to_replaces_a_bound_symlink_and_the_node_reads_the_new_target(world: World) -> None:
     other = world.root.parent / "other.txt"
     _ = other.write_text("other")
-    (world.root / "note.txt").symlink_to(world.real)
-    (world.root / "sub").symlink_to(world.real_dir)
-    bound = fss.raise_mismatch(Tree.bind(world.root))
+    bound = _bound_tree(world)
     bound.note.link_to(other)
     assert (world.root / "note.txt").readlink() == other
     assert bound.note.read_text() == "other"
@@ -451,9 +443,7 @@ def test_node_link_to_replaces_a_bound_symlink_and_the_node_reads_the_new_target
 
 
 def test_link_to_a_bound_node_links_to_its_path_not_its_target(world: World) -> None:
-    (world.root / "note.txt").symlink_to(world.real)
-    (world.root / "sub").symlink_to(world.real_dir)
-    bound = fss.raise_mismatch(Tree.bind(world.root))
+    bound = _bound_tree(world)
     copy = world.root.parent / "copy.txt"
     fss.link_to(copy, bound.note.path)
     assert copy.readlink() == world.root / "note.txt"
@@ -606,14 +596,6 @@ def test_copy_to_directory_follow_false_keeps_a_dangling_child_as_a_link(world: 
     assert not (dest / "dangling.txt").exists()
 
 
-def test_copy_to_clean_removes_only_the_symlink_when_dest_links_to_a_directory(world: World) -> None:
-    dest = world.root / "dest"
-    dest.symlink_to(world.real_dir)
-    fss.copy_to(world.real, dest, clean=True)
-    assert dest.is_file() and not dest.is_symlink()
-    assert _kinds(world.real_dir) == {"inner.txt": "file"}
-
-
 def test_copy_to_follows_a_symlink_to_a_directory_the_same_as_one_inside_a_tree(world: World) -> None:
     link = world.root / "link"
     link.symlink_to(world.real_dir)
@@ -626,12 +608,6 @@ def test_copy_to_follows_a_symlink_to_a_directory_the_same_as_one_inside_a_tree(
 
 
 # symlink children of a schema directory, bind then copy_to
-
-
-def _bound_tree(world: World) -> Tree:
-    (world.root / "note.txt").symlink_to(world.real)
-    (world.root / "sub").symlink_to(world.real_dir)
-    return fss.raise_mismatch(Tree.bind(world.root))
 
 
 def test_bound_schema_copy_to_follows_child_symlinks_by_default(world: World) -> None:

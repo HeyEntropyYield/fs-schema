@@ -50,15 +50,15 @@ def test_reifies_each_raw_grammar_branch_and_stable_class_navigation() -> None:
 
 
 @params("layout", [
-    ("empty list", []),
-    ("files string", {FILES: "bad"}),
-    ("files int", {FILES: [42]}),
-    ("dir int", {Dir("bad"): 42}),
-    ("string int", {"bad": 42}),
-    ("int key", {42: "bad"}),
-    ("bad alias", {FILES: [File("ok", alias="not-valid")]}),
-    ("class alias", {FILES: [File("ok", alias="class")]}),
-    ("private alias", {FILES: [File("ok", alias="_private")]}),
+  ("empty list", []),
+  ("files string", {FILES: "bad"}),
+  ("files int", {FILES: [42]}),
+  ("dir int", {Dir("bad"): 42}),
+  ("string int", {"bad": 42}),
+  ("int key", {42: "bad"}),
+  ("bad alias", {FILES: [File("ok", alias="not-valid")]}),
+  ("class alias", {FILES: [File("ok", alias="class")]}),
+  ("private alias", {FILES: [File("ok", alias="_private")]}),
 ])  # fmt: skip
 def test_invalid_layouts_fail_at_class_creation_with_context(layout: object) -> None:
     with pytest.raises(TypeError, match=re.escape(em.Schema.text("Invalid", ""))):
@@ -66,9 +66,9 @@ def test_invalid_layouts_fail_at_class_creation_with_context(layout: object) -> 
 
 
 @params("name", [
-    ("dot", "."),
-    ("slash", "nested/file"),
-    ("backslash", "nested\\file"),
+  ("dot", "."),
+  ("slash", "nested/file"),
+  ("backslash", "nested\\file"),
 ])  # fmt: skip
 def test_unsafe_basename_fails_at_construction(name: str) -> None:
     with pytest.raises(ValueError, match=re.escape(em.Schema.Body.NAME)):
@@ -221,10 +221,10 @@ def test_dir_schema_is_a_class_time_structural_requirement() -> None:
 
 
 @params("rhs", [
-    ("missing required", {"nested": {"leaf": "leaf.txt"}}),
-    ("different file", {"note": File("b.txt"), "nested": {"leaf": "leaf.txt"}}),
-    ("empty nested", {"note": "note.txt", "nested": {}}),
-    ("matched nested", {"note": "note.txt", Dir("nested", match="nested"): {"leaf": "leaf.txt"}}),
+  ("missing required", {"nested": {"leaf": "leaf.txt"}}),
+  ("different file", {"note": File("b.txt"), "nested": {"leaf": "leaf.txt"}}),
+  ("empty nested", {"note": "note.txt", "nested": {}}),
+  ("matched nested", {"note": "note.txt", Dir("nested", match="nested"): {"leaf": "leaf.txt"}}),
 ])  # fmt: skip
 def test_dir_schema_rejects_missing_or_unequal_required_declarations(rhs: object) -> None:
     class Required(Schema):
@@ -323,10 +323,10 @@ def test_schema_policy_reserves_match_members(name: str) -> None:
 
 
 @params(("layout", "name"), [
-    ("file args", {FILES: [File("args")]}, "args"),
-    ("alias kwargs", {FILES: [File("value", alias="kwargs")]}, "kwargs"),
-    ("bind", {"bind": "value"}, "bind"),
-    ("path", {FILES: [File("path")]}, "path"),
+  ("file args", {FILES: [File("args")]}, "args"),
+  ("alias kwargs", {FILES: [File("value", alias="kwargs")]}, "kwargs"),
+  ("bind", {"bind": "value"}, "bind"),
+  ("path", {FILES: [File("path")]}, "path"),
 ])  # fmt: skip
 def test_schema_policy_rejects_reserved_navigation_names(layout: object, name: str) -> None:
     with pytest.raises(TypeError, match=re.escape(em.Schema.text("Reserved", em.Schema.Body.shadow(name)))):
@@ -367,12 +367,12 @@ def test_schema_policy_rejects_mixins_multiple_inheritance_and_custom_metaclass(
 
 
 @params(("first", "second", "collision"), [
-    ("same name", File("same", alias="first"), File("same", alias="second"), "same"),
-    ("alias is name", File("same"), File("other", alias="same"), "same"),
-    ("shared alias", File("first", alias="shared"), File("second", alias="shared"), "shared"),
-    ("normalized name", File("same_name", alias="first"), File("same-name", alias="second"), "same_name"),
-    ("normalized alias", File("first", alias="same_name"), File("same-name", alias="second"), "same_name"),
-    ("same format", File(fmt="part-{n:d}", alias="first"), File(fmt="part-{n:d}", alias="second"), "part-{n:d}"),
+  ("same name", File("same", alias="first"), File("same", alias="second"), "same"),
+  ("alias is name", File("same"), File("other", alias="same"), "same"),
+  ("shared alias", File("first", alias="shared"), File("second", alias="shared"), "shared"),
+  ("normalized name", File("same_name", alias="first"), File("same-name", alias="second"), "same_name"),
+  ("normalized alias", File("first", alias="same_name"), File("same-name", alias="second"), "same_name"),
+  ("same format", File(fmt="part-{n:d}", alias="first"), File(fmt="part-{n:d}", alias="second"), "part-{n:d}"),
 ])  # fmt: skip
 def test_name_alias_normalized_and_format_collisions_fail_at_class_creation(
     first: File[object], second: File[object], collision: str

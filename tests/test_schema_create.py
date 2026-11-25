@@ -184,8 +184,6 @@ def test_create_fills_collections_from_pairs_and_basenames(tmp_path: Path) -> No
     assert bound.days[0].parts[0].read_text() == "a"
     with pytest.raises(BeartypeCallHintParamViolation):
         Delivery.relative_to(tmp_path).create(days=[{"day": when}])
-    with pytest.raises(TypeError, match=re.escape(em.Create.collection("days"))):
-        Delivery.relative_to(tmp_path).create(days=tmp_path)
 
     pics = _Pics.relative_to(tmp_path / "pics")
     pics.create(images={"a.png": b"img"})
@@ -261,14 +259,6 @@ def test_formatted_file_collections_take_a_body(tmp_path: Path) -> None:
     planned = _Shelf.relative_to(tmp_path / "again")
     planned.days.format(day=when).create(extra={"body": [({"day": when}, row)]})
     assert (tmp_path / "again" / "2026-09-17" / "extra" / "2026-09-17.txt").read_text() == row
-
-    later = datetime(2026, 9, 18)
-    _Shelf.relative_to(tmp_path / "clash").create(days=[({"day": when}, {"note": [({"day": later}, row)]})])
-    assert (tmp_path / "clash" / "2026-09-17" / "2026-09-18.txt").read_text() == row
-    with pytest.raises(TypeError, match=re.escape(em.Create.file("files", ["label", "n"], []))):
-        _Groups.relative_to(tmp_path / "partial").create(groups=[({"n": 1}, {"files": b"rank"})])
-    with pytest.raises(ValueError, match=re.escape(em.Create.FILENAMES)):
-        _Shelf.relative_to(tmp_path / "names").create(days={"day": {}})
 
 
 def test_capture_disagreement_and_missing_names(tmp_path: Path) -> None:

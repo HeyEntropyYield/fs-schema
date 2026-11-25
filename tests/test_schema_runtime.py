@@ -197,10 +197,10 @@ def test_matches_and_templates_are_distinct_but_constructors_copy_collections(tm
 
 
 @params(("first", "second", "key"), [
-    ("same name", ("same", None), ("same", None), "same"),
-    ("alias collides with name", ("same", None), ("other", "same"), "same"),
-    ("normalized name", ("same_name", None), ("same-name", None), "same_name"),
-    ("same alias", ("first", "same"), ("second", "same"), "same"),
+  ("same name", ("same", None), ("same", None), "same"),
+  ("alias collides with name", ("same", None), ("other", "same"), "same"),
+  ("normalized name", ("same_name", None), ("same-name", None), "same_name"),
+  ("same alias", ("first", "same"), ("second", "same"), "same"),
 ])  # fmt: skip
 def test_directory_definition_rejects_cross_child_lookup_collisions(
     first: tuple[str, str | None], second: tuple[str, str | None], key: str

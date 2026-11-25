@@ -131,9 +131,9 @@ def test_time_value_is_rejected_if_parse_yields_one() -> None:
 
 
 @params(("pattern", "kind"), [
-    ("float", "{value:f}", "float"),
-    ("percent", "{value:%}", "float"),
-    ("decimal", "{value:F}", "Decimal"),
+  ("float", "{value:f}", "float"),
+  ("percent", "{value:%}", "float"),
+  ("decimal", "{value:F}", "Decimal"),
 ])  # fmt: skip
 def test_other_parsed_types_fail_when_the_pattern_is_compiled(pattern: str, kind: str) -> None:
     with pytest.raises(TypeError, match=em.Fmt.value(kind)):
@@ -195,17 +195,17 @@ def test_refs_preview_and_escape_before_the_basename_check() -> None:
 
 
 @params(("pattern", "message"), [
-    ("slash", "a/{x}", em.Fmt.literal("a/{x}")),
-    ("backslash", "a\\{x}", em.Fmt.literal("a\\{x}")),
-    ("nul", "a\0{x}", em.Fmt.literal("a\0{x}")),
-    ("dot", ".", em.Fmt.basename(".")),
-    ("dotdot", "..", em.Fmt.basename("..")),
-    ("underscore", "{_n}", em.Fmt.field("_n")),
-    ("digit_name", "{0d}", em.Fmt.field("0d")),
-    ("space", "{ d}", em.Fmt.field(" d")),
-    ("field", "{foo.bar}", em.Fmt.field("foo.bar")),
-    ("index", "{foo[0]}", em.Fmt.field("foo[0]")),
-    ("conversion", "{x!r}", em.Fmt.CONV),
+  ("slash", "a/{x}", em.Fmt.literal("a/{x}")),
+  ("backslash", "a\\{x}", em.Fmt.literal("a\\{x}")),
+  ("nul", "a\0{x}", em.Fmt.literal("a\0{x}")),
+  ("dot", ".", em.Fmt.basename(".")),
+  ("dotdot", "..", em.Fmt.basename("..")),
+  ("underscore", "{_n}", em.Fmt.field("_n")),
+  ("digit_name", "{0d}", em.Fmt.field("0d")),
+  ("space", "{ d}", em.Fmt.field(" d")),
+  ("field", "{foo.bar}", em.Fmt.field("foo.bar")),
+  ("index", "{foo[0]}", em.Fmt.field("foo[0]")),
+  ("conversion", "{x!r}", em.Fmt.CONV),
 ])  # fmt: skip
 def test_format_pattern_rejects_unsafe_literals_fields_and_conversions(pattern: str, message: str) -> None:
     with pytest.raises(ValueError, match=re.escape(message)):

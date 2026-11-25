@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 from markdown import Markdown
+from pytest_params import params
 from scripts.docs_inputs import DocsInputError, external_inputs, main, makeExtension, require_fresh, sync
 
 import fs_schema as fss
@@ -104,13 +105,10 @@ def test_embedded_quickstart_runs_end_to_end(tmp_path: Path) -> None:
 
 
 def test_generate_directive_writes_missing_output(tmp_path: Path) -> None:
-    docs = tmp_path / "docs"
-    docs.mkdir()
-    (tmp_path / "zensical.toml").write_text("[project]\nsite_name = 'x'\n")
+    docs = _mini_docs(tmp_path, '<!-- generate: docs/out.txt from tool.sh -->\n--8<-- "docs/out.txt"\n')
     tool = tmp_path / "tool.sh"
     tool.write_text("#!/bin/sh\necho hello\n")
     tool.chmod(0o755)
-    (docs / "index.md").write_text('<!-- generate: docs/out.txt from tool.sh -->\n--8<-- "docs/out.txt"\n')
     assert external_inputs(tmp_path) == ("tool.sh",)
     sync(tmp_path)
     assert (docs / "out.txt").read_text() == "hello\n"
@@ -124,9 +122,13 @@ def _mini_docs(tmp_path: Path, page: str, *, zensical: str = "[project]\nsite_na
     return docs
 
 
-def test_docs_empty_generate(tmp_path: Path) -> None:
-    _mini_docs(tmp_path, "<!-- generate: docs/out.txt from    -->\n")
-    with pytest.raises(DocsInputError, match="empty generate command"):
+@params(("page", "match"), [
+  ("empty", "<!-- generate: docs/out.txt from    -->\n", "empty generate command"),
+  ("missing", '--8<-- "missing.md"\n', "snippet not found"),
+])  # fmt: skip
+def test_docs_input_rejected(tmp_path: Path, page: str, match: str) -> None:
+    _mini_docs(tmp_path, page)
+    with pytest.raises(DocsInputError, match=match):
         external_inputs(tmp_path)
 
 
@@ -143,38 +145,28 @@ def test_docs_generate_outside(tmp_path: Path) -> None:
     assert external_inputs(tmp_path) == ("out.txt", "tool.sh")
 
 
-def test_docs_stale_watch(tmp_path: Path) -> None:
-    _mini_docs(tmp_path, "hello\n", zensical='[project]\nwatch = ["extra.txt"]\n')
-    with pytest.raises(DocsInputError, match="not snippets"):
+_PATHS = "on:\n\tpush:\n\t\tpaths:\n\t\t\t- docs/**\n"
+_BRANCHES = "on:\n\tpush:\n\t\tbranches: [master]\n"
+
+
+@params(("page", "zensical", "workflow", "readme", "match"), [
+  ("stale", "hello\n", '[project]\nwatch = ["extra.txt"]\n', None, False, "not snippets"),
+  ("no paths", "hello\n", "[project]\nwatch = []\n", _BRANCHES, False, "no paths list"),
+  ("unwatched", '--8<-- "README.md"\n', "[project]\nwatch = []\n", _PATHS, True, r"zensical\.toml watch"),
+  ("unlisted", '--8<-- "README.md"\n', '[project]\nwatch = ["README.md"]\n', _PATHS, True, r"docs\.yml paths missing"),
+])  # fmt: skip
+def test_require_fresh_rejects(
+    tmp_path: Path, page: str, zensical: str, workflow: str | None, readme: bool, match: str
+) -> None:
+    _mini_docs(tmp_path, page, zensical=zensical)
+    if readme:
+        (tmp_path / "README.md").write_text("hi\n")
+    if workflow is not None:
+        dest = tmp_path / ".github/workflows"
+        dest.mkdir(parents=True)
+        (dest / "docs.yml").write_text(workflow)
+    with pytest.raises(DocsInputError, match=match):
         require_fresh(tmp_path)
-
-
-def test_docs_workflow_without_paths(tmp_path: Path) -> None:
-    _mini_docs(tmp_path, "hello\n", zensical="[project]\nwatch = []\n")
-    workflow = tmp_path / ".github/workflows"
-    workflow.mkdir(parents=True)
-    (workflow / "docs.yml").write_text("on:\n  push:\n    branches: [master]\n")
-    with pytest.raises(DocsInputError, match="no paths list"):
-        require_fresh(tmp_path)
-
-
-def test_docs_workflow_misses_snippet(tmp_path: Path) -> None:
-    _mini_docs(tmp_path, '--8<-- "README.md"\n', zensical='[project]\nwatch = ["README.md"]\n')
-    (tmp_path / "README.md").write_text("hi\n")
-    workflow = tmp_path / ".github/workflows"
-    workflow.mkdir(parents=True)
-    (workflow / "docs.yml").write_text("on:\n  push:\n    paths:\n      - docs/**\n")
-    with pytest.raises(DocsInputError, match=r"docs\.yml paths missing"):
-        require_fresh(tmp_path)
-
-
-def test_unknown_snippet_fails(tmp_path: Path) -> None:
-    docs = tmp_path / "docs"
-    docs.mkdir()
-    (tmp_path / "zensical.toml").write_text("[project]\nsite_name = 'x'\n")
-    (docs / "index.md").write_text('--8<-- "missing.md"\n')
-    with pytest.raises(DocsInputError, match="snippet not found"):
-        external_inputs(tmp_path)
 
 
 def test_require_fresh_accepts_this_repo() -> None:
@@ -190,19 +182,6 @@ def test_main_reports_failure(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("scripts.docs_inputs.require_fresh", fail)
     assert main([], stderr=stderr) == 1
     assert stderr.getvalue() == "error: stale\n"
-
-
-def test_require_fresh_stops_on_stale_watch(tmp_path: Path) -> None:
-    docs = tmp_path / "docs"
-    docs.mkdir()
-    (docs / "index.md").write_text('--8<-- "README.md"\n')
-    (tmp_path / "README.md").write_text("hi\n")
-    (tmp_path / "zensical.toml").write_text("[project]\nwatch = []\n")
-    workflow = tmp_path / ".github/workflows"
-    workflow.mkdir(parents=True)
-    (workflow / "docs.yml").write_text("on:\n  push:\n    paths:\n      - docs/**\n")
-    with pytest.raises(DocsInputError, match=r"zensical\.toml watch"):
-        require_fresh(tmp_path)
 
 
 def test_extension_regenerates_included_output() -> None:
