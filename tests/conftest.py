@@ -6,10 +6,10 @@ from typing import Protocol
 import _pytest.scope as _pytest_scope
 import pytest
 import sh
-from scripts import release
 from syrupy.assertion import SnapshotAssertion
 
 import fs_schema
+from scripts import release
 
 setattr(_pytest_scope, "_ScopeName", str)  # noqa: B010  pytest-params 0.3.0, removed in pytest 9
 

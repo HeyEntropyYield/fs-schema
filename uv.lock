@@ -664,10 +664,13 @@ wheels = [
 ]
 
 [[package]]
-name = "docopt"
-version = "0.6.2"
+name = "docopt2"
+version = "1.3.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/a2/55/8f8cab2afd404cf578136ef2cc5dfb50baa1761b68c9da1fb1e4eed343c9/docopt-0.6.2.tar.gz", hash = "sha256:49b3a825280bd66b3aa83585ef59c4a8c82f2c8a522dbe754a8bc8d08c85c491", size = 25901, upload-time = "2014-06-16T11:18:57.406Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/57/77/cca7d0ca7055a147ac80b8917e798aeb89b36b17456246daf85f68550db1/docopt2-1.3.0.tar.gz", hash = "sha256:f877e102dead7c13256bffdeed2971ac0a5c53fd2cc27e7715aa06ffeec4c263", size = 938188, upload-time = "2026-10-12T22:18:02.77Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/9d/65/6b1ced6c5d2968e7409b3717922c8aac95b1de1b14d6d33cc0947b883048/docopt2-1.3.0-py3-none-any.whl", hash = "sha256:0c88fa5708d0954e537403ff07515d53e901b88ebcda4a27d516ea5cbf47afff", size = 103616, upload-time = "2026-10-12T22:18:01.112Z" },
+]
 
 [[package]]
 name = "docutils"
@@ -773,7 +776,7 @@ doc-deps = [
     { name = "zensical" },
 ]
 test-deps = [
-    { name = "docopt" },
+    { name = "docopt2" },
     { name = "glom" },
     { name = "httpx" },
     { name = "mashumaro", extra = ["orjson"] },
@@ -783,25 +786,25 @@ test-deps = [
 
 [package.metadata]
 requires-dist = [
-    { name = "attrs", specifier = ">=24.1" },
-    { name = "beartype", specifier = ">=0.19" },
+    { name = "attrs", specifier = ">=21.4" },
+    { name = "beartype", specifier = ">=0.23" },
     { name = "mashumaro", marker = "extra == 'mashumaro'", specifier = ">=3.11" },
     { name = "mashumaro", extras = ["msgpack"], marker = "extra == 'msgpack'", specifier = ">=3.11" },
     { name = "mashumaro", extras = ["orjson"], marker = "extra == 'orjson'", specifier = ">=3.11" },
     { name = "mashumaro", extras = ["toml"], marker = "extra == 'toml'", specifier = ">=3.11" },
     { name = "mashumaro", extras = ["yaml"], marker = "extra == 'yaml'", specifier = ">=3.11" },
     { name = "parse", specifier = ">=1.22.4" },
-    { name = "plum-dispatch", specifier = ">=2" },
+    { name = "plum-dispatch", specifier = ">=2.10" },
     { name = "typing-extensions", specifier = ">=4.10" },
 ]
 provides-extras = ["mashumaro", "orjson", "yaml", "toml", "msgpack"]
 
 [package.metadata.requires-dev]
 ci-deps = [
-    { name = "check-wheel-contents" },
-    { name = "tox" },
-    { name = "tox-uv" },
-    { name = "twine" },
+    { name = "check-wheel-contents", specifier = ">=0.6,<1" },
+    { name = "tox", specifier = ">=4,<5" },
+    { name = "tox-uv", specifier = ">=1,<2" },
+    { name = "twine", specifier = ">=7,<8" },
 ]
 dev = [
     { name = "basedpyright" },
@@ -825,7 +828,7 @@ dev = [
 ]
 doc-deps = [{ name = "zensical", specifier = ">=0.0.59" }]
 test-deps = [
-    { name = "docopt" },
+    { name = "docopt2" },
     { name = "glom" },
     { name = "httpx" },
     { name = "mashumaro", extras = ["orjson"], specifier = ">=3.11" },

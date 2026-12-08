@@ -6,7 +6,7 @@ from datetime import datetime
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final, Generic, TypeAlias, final, overload
 
-from attrs import Converter, define, evolve
+from attrs import define, evolve
 from attrs import field as attr_field
 from typing_extensions import Protocol, Self, TypeVar, override, runtime_checkable
 
@@ -45,9 +45,9 @@ SortFn: TypeAlias = Callable[[Match], SortKey]
 ## User schema file/dir declarations
 
 
-def _node_ctor_name_exn(name: str, node: object) -> Open[Name]:
-    # "" and "." are this path. open_str rejects both. child_path_exn keeps the parent
-    if not name or (isinstance(node, Dir) and name == "."):
+def _node_ctor_name_exn(name: str) -> Open[Name]:
+    # "" and "." skip open_str. post_init rejects non-Dir "."
+    if not name or name == ".":
         return Safe[Name](name)
     if not (opened := open_str(Raw[Name](name))):
         raise ValueError(em.Schema.Body.NAME)
@@ -57,29 +57,35 @@ def _node_ctor_name_exn(name: str, node: object) -> Open[Name]:
 # Declaration specs. Exact names are positional scalars (max implicit 1).
 # Collections are keyword-only and need fmt and/or match.
 # `optional` is ctor sugar for min=0. It is not part of equality.
-@define(frozen=True, slots=True, kw_only=True)
+# attrs 25.4: drop field kw_only, set it on @define, Converter(takes_self=True). see a3e5381
+@define(frozen=True, slots=True)
 class Node:
     # "" is this path, not a missing name
     name: Open[Name] = attr_field(
         default=Safe[Name](""),
-        kw_only=False,
-        converter=Converter(_node_ctor_name_exn, takes_self=True),
+        converter=_node_ctor_name_exn,
     )
     # "" fmt and match are stored as None. A stored value is a real pattern
-    fmt: Open[FmtStr] | None = attr_field(default=None, converter=valid_fmt_exn)
-    match: Raw[MatchPat] | None = attr_field(default=None, converter=lambda m: Raw[MatchPat](m) if m else None)  # pyright: ignore[reportAny]
-    min: int = attr_field(default=1)
-    max: int | None = attr_field(default=None)
+    fmt: Open[FmtStr] | None = attr_field(default=None, kw_only=True, converter=valid_fmt_exn)
+    match: Raw[MatchPat] | None = attr_field(
+        default=None,
+        kw_only=True,
+        converter=lambda m: Raw[MatchPat](m) if m else None,  # pyright: ignore[reportAny]
+    )
+    min: int = attr_field(default=1, kw_only=True)
+    max: int | None = attr_field(default=None, kw_only=True)
     # "" is stored as None. A stored alias is an identifier
-    alias: str | None = attr_field(default=None, converter=lambda a: a or None)  # pyright: ignore[reportAny]
-    optional: bool = attr_field(default=False, eq=False, repr=False)
-    sort: SortFn | None = attr_field(default=None)
-    sort_rev: bool = attr_field(default=False)
-    skip_mismatch: bool = attr_field(default=False)
-    selector: Selector = attr_field(init=False, eq=False, repr=False)
+    alias: str | None = attr_field(default=None, kw_only=True, converter=lambda a: a or None)  # pyright: ignore[reportAny]
+    optional: bool = attr_field(default=False, kw_only=True, eq=False, repr=False)
+    sort: SortFn | None = attr_field(default=None, kw_only=True)
+    sort_rev: bool = attr_field(default=False, kw_only=True)
+    skip_mismatch: bool = attr_field(default=False, kw_only=True)
+    selector: Selector = attr_field(init=False, kw_only=True, eq=False, repr=False)
 
     def __attrs_post_init__(self) -> None:
         """Exception: Schema Nodes fail fast"""
+        if self.name == "." and not isinstance(self, Dir):
+            raise ValueError(em.Schema.Body.NAME)
         if self.optional:
             if not self.name:
                 raise ValueError(em.Node.OPTIONAL)
@@ -123,9 +129,9 @@ def _node_ctor_validate_exn(node: Node) -> tuple[Selector, int | None]:
     return Selector(node.fmt, node.match), node.max
 
 
-@define(frozen=True, slots=True, kw_only=True)
+@define(frozen=True, slots=True)
 class File(Node, Generic[_L_co]):
-    schema: LoadSpec[_L_co] | None = attr_field(default=None)
+    schema: LoadSpec[_L_co] | None = attr_field(default=None, kw_only=True)
 
     # Overloads are static. A runtime overload stack would replace the generated __init__.
     if TYPE_CHECKING:
@@ -153,10 +159,10 @@ class File(Node, Generic[_L_co]):
         def __init__(self, *args: object, **kwargs: object) -> None: ...  # pyright: ignore[reportMissingSuperCall]
 
 
-@define(frozen=True, slots=True, kw_only=True)
+@define(frozen=True, slots=True)
 class Dir(Node, Generic[_D_co]):
     # Optional extra layout contract for whatever appears on this Dir's RHS.
-    schema: type[_D_co] | None = attr_field(default=None)
+    schema: type[_D_co] | None = attr_field(default=None, kw_only=True)
 
     if TYPE_CHECKING:
 

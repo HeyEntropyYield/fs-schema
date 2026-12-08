@@ -2,7 +2,7 @@
 # /// script
 # requires-python = ">=3.10"
 # dependencies = [
-#     "docopt>=0.6.2",
+#     "docopt2",
 #     "tomli>=2.4.1",
 #     "tomli-w>=1.2.0",
 #     "typing-extensions>=4.16.0",
@@ -20,11 +20,12 @@ Options:
 
 import sys
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 import tomli
 import tomli_w
-from docopt import docopt
+from docopt2 import docopt
 from typing_extensions import Protocol, runtime_checkable
 
 KEEP = ("name", "version", "requires-python", "dependencies", "optional-dependencies")
@@ -60,6 +61,12 @@ def extract(config: Mapping[str, object]) -> dict[str, object]:
     }
 
 
+@dataclass
+class _Mvp:
+    i: str
+    o: str
+
+
 def main(
     argv: Sequence[str] = sys.argv,
     *,
@@ -67,8 +74,8 @@ def main(
     stdout: TextWriter = sys.stdout,
     stderr: TextWriter = sys.stderr,
 ) -> int:
-    args = docopt(__doc__, argv=list(argv[1:] if argv is sys.argv else argv))
-    src, dst = str(args["-i"]), str(args["-o"])
+    args = docopt(__doc__, list(argv[1:] if argv is sys.argv else argv), schema=_Mvp, complete=False)
+    src, dst = args.i, args.o
     try:
         raw = stdin.read() if src == "-" else Path(src).read_text(encoding="utf-8")
         out = tomli_w.dumps(extract(tomli.loads(raw)))

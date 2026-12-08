@@ -7,14 +7,19 @@ Usage:
 
 import sys
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
-from docopt import docopt
-
-from ._io import TextWriter, argv_tail
+from ._io import TextWriter
 from .release import ReleaseError, check_commit
+from .utils import cli
 
 CommitChecker = Callable[[str], object]
+
+
+@dataclass
+class _Commit:
+    commit_msg_file: str
 
 
 def first_subject(content: str) -> str:
@@ -47,11 +52,10 @@ def main(
     stderr: TextWriter = sys.stderr,
     checker: CommitChecker = check_commit,
 ) -> int:
+    if not (args := cli(__doc__, argv, _Commit)):
+        return 2
     try:
-        normalize_commit_message(
-            Path(str(docopt(__doc__, argv=argv_tail(argv))["COMMIT_MSG_FILE"])),
-            checker,
-        )
+        normalize_commit_message(Path(args.commit_msg_file), checker)
     except Exception as error:
         print(f"error: {error}", file=stderr)
         return 1

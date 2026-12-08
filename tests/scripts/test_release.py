@@ -11,7 +11,6 @@ from typing import Any
 import httpx
 import pytest
 from packaging.version import Version
-from scripts import release as release_mod
 from scripts.release import (
     SMOKE,
     ZERO_SHA,
@@ -37,6 +36,8 @@ from scripts.release import (
     smoke_install,
 )
 from tests.conftest import git_root
+
+from scripts import release as release_mod
 
 Git = Any
 
@@ -599,3 +600,7 @@ def test_error_is_falsy() -> None:
 def test_baked_checkout_git_is_read_only() -> None:
     head = str(git_root("rev-parse", "HEAD")).strip()
     assert len(head) >= 40
+
+
+def test_release_usage() -> None:
+    assert main(["--nope"]) == 2

@@ -1,5 +1,3 @@
-import sys
-from collections.abc import Sequence
 from typing import TypeAlias
 
 from typing_extensions import Protocol, runtime_checkable
@@ -16,7 +14,3 @@ class TextReader(Protocol):
 @runtime_checkable
 class TextWriter(Protocol):
     def write(self, s: str, /) -> int: ...
-
-
-def argv_tail(argv: Sequence[str]) -> list[str]:
-    return list(argv[1:] if argv is sys.argv else argv)

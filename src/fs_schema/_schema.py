@@ -9,6 +9,7 @@ from typing import (
     Final,
     ForwardRef,
     Generic,
+    NoReturn,  # beartype < 23 errors on Never as a return
     TypeAlias,
     final,
     overload,
@@ -652,7 +653,7 @@ class XorDir(_Fixed):
             raise AttributeError(name)
         return found[0]
 
-    def create(self, spec: Mapping[str, CreateTop] | None = None, /, **children: CreateTop) -> Never:
+    def create(self, spec: Mapping[str, CreateTop] | None = None, /, **children: CreateTop) -> NoReturn:
         raise TypeError(em.Xor.single(self.path))
 
 

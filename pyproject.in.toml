@@ -29,10 +29,10 @@ classifiers = [
 ]
 
 dependencies = [
-  "attrs>=24.1",
-  "beartype>=0.19",
+  "attrs>=21.4",
+  "beartype>=0.23",
   "parse>=1.22.4",
-  "plum-dispatch>=2",
+  "plum-dispatch>=2.10",
   "typing-extensions>=4.10",
 ]
 
@@ -45,7 +45,7 @@ msgpack = ["mashumaro[msgpack]>=3.11"]
 
 [dependency-groups]
 test_deps = [
-  "docopt", # docopt2 ? -ng ?
+  "docopt2",
   "glom",
   "httpx",
   "mashumaro[orjson]>=3.11",
@@ -84,9 +84,15 @@ include = ["pyproject.toml", "src/**/*.py", "tests/**/*.py", "examples/**/*.py",
 [tool.ruff.lint.per-file-ignores]
 # schema = {} is the declaration. The class rebinds that dict before any write
 "src/**/*.py" = ["RUF012"]
+# example number is the value. naive datetime is the format until a zone policy exists
 "examples/**/*.py" = ["RUF012", "PLR2004", "DTZ001"]
-# naive datetime is the format until a zone policy exists. A test number is the value
-"tests/**/*.py" = ["RUF012", "PLR2004", "DTZ001", "DTZ005"]
+# this list replaces the base tests list, so PLR2004 repeats
+"tests/**/*.py" = [
+  "RUF012", # schema = {} is the declaration. the class rebinds that dict before any write
+  "PLR2004", # a test number is the value under test
+  "DTZ001", # datetime() without tzinfo. naive datetime until a zone policy exists
+  "DTZ005", # datetime.now() without tz. same zone hold
+]
 "scripts/release.py" = ["PLR0911", "PLR0913"]
 # size caps. Split the function when it is next edited
 "src/fs_schema/_bind.py" = ["PLR0913"]
@@ -112,6 +118,7 @@ reportUnusedCallResult = "none"
 
 [[tool.basedpyright.executionEnvironments]]
 root = "scripts"
+extraPaths = ["."]
 reportAny = "none"
 reportUnnecessaryIsInstance = "none"
 reportUnknownMemberType = "none"
@@ -156,11 +163,6 @@ filterwarnings = [
   # JSON extra. mashumaro's ByteString deprecation, also ignored in _mashumaro_json
   "ignore:.*ByteString.*:DeprecationWarning:mashumaro",
   # dev only. library import path never loads these
-  # docopt.py still has '\S' and '\['. Compile emits the warning before the module
-  # name exists, so a docopt module filter never matches. 3.10 is DeprecationWarning.
-  # 3.12+ is SyntaxWarning. error turns either into SyntaxError on a fresh pyc
-  "ignore:.*invalid escape sequence.*:DeprecationWarning",
-  "ignore:.*invalid escape sequence.*:SyntaxWarning",
   "ignore:.*use of fork.*:DeprecationWarning:sh",
 ]
 
@@ -172,42 +174,6 @@ omit = ["tests/typecheck/*"]
 [tool.coverage.paths]
 source = ["src/", "*/site-packages/"]
 
-# env_list fallback; GHA matrix comes from package classifiers (baipp).
-# Coverage measured on oldest + newest only (Hynek: not every interpreter).
-# Local matrix: ./run.sh ci:tox -> tox run-parallel (CPU count). GHA stays one env per job.
-[tool.tox]
-requires = ["tox>=4.34", "tox-uv>=1.23"]
-env_list = ["3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
-skip_missing_interpreters = true
-
+# Docs tests import markdown, which comes from doc_deps
 [tool.tox.env_run_base]
-description = "pytest against the built wheel, not the checkout"
-runner = "uv-venv-lock-runner"
-package = "wheel"
-dependency_groups = ["dev", "test_deps"]
-set_env = { COVERAGE_FILE = "{tox_root}{/}.coverage.{env_name}" }
-commands = [
-  ["python", "-I", "-m", "pytest", "--no-cov", { replace = "posargs", default = ["tests"], extend = true }],
-]
-
-[tool.tox.env."3.10"]
-description = "pytest + coverage (oldest)"
-commands = [
-  ["python", "-I", "-m", "pytest", { replace = "posargs", default = ["tests"], extend = true }],
-]
-
-[tool.tox.env."3.15"]
-description = "pytest + coverage (newest)"
-commands = [
-  ["python", "-I", "-m", "pytest", { replace = "posargs", default = ["tests"], extend = true }],
-]
-
-[tool.tox.env.pkg]
-description = "sdist/wheel metadata (local; GHA uses baipp)"
-runner = "uv-venv-lock-runner"
-skip_install = true
-dependency_groups = ["ci_deps"]
-commands = [
-  ["uv", "build", "--no-sources", "--out-dir", "{env_tmp_dir}"],
-  ["twine", "check", "{env_tmp_dir}{/}*"],
-]
+dependency_groups = ["dev", "test_deps", "doc_deps"]

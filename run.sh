@@ -27,8 +27,7 @@ UBUNTU_PIN="$(_pin versions/ubuntu)"
 readonly UBUNTU_PIN
 # Pinned CI binaries beat distro copies (GHA ubuntu-24.04 apt shellcheck is 0.9).
 PATH="${HOME:-/tmp}/.local/bin:/usr/local/bin:$PATH"
-# Local tox/docker only. GHA matrix = package classifiers (baipp).
-readonly PYTHON_VERSIONS="3.10 3.11 3.12 3.13 3.14 3.15"
+# Supported Pythons are the package classifiers. pyproject_merge.py --versions prints them.
 
 _BRANCH="$(git -C "$ROOT_DIR" branch --show-current 2>/dev/null | tr '/' '-' ||:)"
 readonly _BRANCH
@@ -126,10 +125,11 @@ setup:check-installs(){
 # @describe Sync .venv from uv.lock (no resolve)
 uv:venv:sync(){ uv sync --locked "$@" || return $?; }
 
-_pyproject(){
-  uv run --no-project --with tomli --with tomli-w --python "$DEFAULT_PYTHON" \
-    python "$ROOT_DIR/scripts/pyproject_merge.py" || return $?
-}
+_merge(){ _beartype "$ROOT_DIR/scripts/pyproject_merge.py" "$@" || return $?; }
+
+_pyproject(){ _merge; }
+
+_python_versions(){ _merge --versions; }
 
 # @describe Write uv.lock from pyproject.in.toml (no uv add)
 # @option -U --upgrade              Upgrade all packages
@@ -235,12 +235,22 @@ pkg:_build(){ uv build --no-sources --clear "$@"; }
 # @arg rest~ extra act args
 ci:_act(){ _workflow_local test.yml "$@" || return $?; }
 
-# @describe GHA helper: tox for PYTHON_VERSION (or .python-version) vs --installpkg
+# @describe Tox for one Python
 # @arg rest~ tox args
+# @env PYTHON_VERSION Interpreter. Default .python-version
+# @env RUNTIME_RESOLUTION lowest, highest, or lock
 ci:_test(){
   local py="${PYTHON_VERSION:-$DEFAULT_PYTHON}"
   _need_venv || return $?
   tox run -e "$py" "$@" || return $?
+}
+
+# @describe lowest then highest for PYTHON_VERSION
+# @arg rest~ tox args
+# @env PYTHON_VERSION Interpreter. Default .python-version
+ci:_pair(){
+  RUNTIME_RESOLUTION=lowest ci:_test "$@" || return $?
+  RUNTIME_RESOLUTION=highest ci:_test "$@" || return $?
 }
 
 # @describe GHA helper: combine coverage artifacts and report
@@ -271,13 +281,21 @@ Path("coverage.json").write_text(
 '
 }
 
-# @describe Local tox matrix in parallel (one worker per CPU)
-# @arg rest~ extra tox args
+# @describe Parallel tox for every supported Python
+# @arg rest~ tox args
+# @env RUNTIME_RESOLUTION lowest, highest, or lock
 ci:_tox(){
   local envs
-  envs="$(echo "$PYTHON_VERSIONS" | tr ' ' ',')"
   _need_venv || return $?
-  tox run-parallel -e "$envs" "$@" || return $?
+  # tox -e '' means every env_list entry, not none
+  envs="$(_python_versions | tr ' ' ',')" || return $?
+  [ -z "$envs" ] || tox run-parallel -e "$envs" "$@" || return $?
+}
+
+# @describe tests all python versions and dep limits
+ci:full(){
+  RUNTIME_RESOLUTION=lowest ci:_tox "$@" || return $?
+  RUNTIME_RESOLUTION=highest ci:_tox "$@" || return $?
   ci:_coverage || return $?
 }
 
@@ -291,7 +309,7 @@ release:check(){
   _need_venv || return $?
   release:_check-ref || return $?
   check || return $?
-  ci:_tox || return $?
+  ci:full || return $?
   rm -rf dist
   pkg:_build || return $?
   twine check dist/* || return $?
@@ -494,17 +512,9 @@ docker:prune(){
   docker builder prune -f --filter "until=36h" || return $?
 }
 
-# @describe docker:test for each PYTHON_VERSIONS (local MRE; GHA uses baipp matrix)
-# @env PYTHON_VERSION set per loop from PYTHON_VERSIONS
+# @describe docker:test for each supported Python
 docker:matrix(){
-  local py failed=""
-  for py in $PYTHON_VERSIONS; do
-    PYTHON_VERSION="$py" docker:test || failed="$failed $py"
-  done
-  if [ -n "$failed" ]; then
-    : "docker:matrix failed:$failed"
-    return 1
-  fi
+  _python_versions | tr ' ' '\n' | xargs -I{} env PYTHON_VERSION={} "$0" docker:test || return $?
 }
 
 # # Utilities

@@ -66,6 +66,12 @@ use Mashumaro for JSON; install the `mashumaro` or faster `orjson` extra.
 
 </details>
 
+## Contributing
+
+fs-schema is a higher-level API over the `Path` API, and it is used in production systems. Prefer it to `Path` or `os` when it applies. The functionality is fairly mature: most known quality-of-life gaps and patterns are already implemented. If you notice a missing pattern, an anti-pattern, or any clunkiness, please open an issue with an example.
+
+If a dependency version we require is too new for your use case, please open an issue.
+
 <details>
 <summary>Development</summary>
 

@@ -35,6 +35,7 @@ Commands:
   docs:serve                   Serve docs locally
  CI / maintainer
   pkg:bump                     Update version, lockfile, & commit
+  ci:full                      tests all python versions and dep limits
   release:check                Build, inspect, and clean-install both local artifacts
   release:tag                  Create annotated vVERSION tag at clean release HEAD
   gh:ci                        Dispatch and watch remote test.yml
@@ -47,4 +48,4 @@ Commands:
   docker:test                  Build prod image + ./run.sh tests
   docker:shell                 Dev shell. Host tree at /app, host uid
   docker:prune                 Dangling image / buildx prune
-  docker:matrix                docker:test for each PYTHON_VERSIONS (local MRE; GHA uses baipp matrix)
+  docker:matrix                docker:test for each supported Python

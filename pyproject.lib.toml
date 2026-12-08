@@ -1,0 +1,47 @@
+# Library test and wheel build. Apps omit this file.
+# Classifiers are the Python list. The merge script fills tox env_list.
+# RUNTIME_RESOLUTION=lowest|highest repins project.dependencies. Default lock keeps the lockfile.
+
+[dependency-groups]
+ci_deps = [
+  "check-wheel-contents>=0.6,<1",
+  "tox>=4,<5",
+  "tox-uv>=1,<2",
+  "twine>=7,<8",
+]
+
+[tool.tox]
+requires = ["tox>=4,<5", "tox-uv>=1,<2"]
+skip_missing_interpreters = true
+
+[tool.tox.env_run_base]
+description = "pytest against the built wheel, not the checkout"
+runner = "uv-venv-lock-runner"
+package = "wheel"
+dependency_groups = ["dev"]
+set_env = { COVERAGE_FILE = "{tox_root}{/}.coverage.{env_name}" }
+commands_pre = [
+  [
+    "python",
+    "{tox_root}{/}scripts{/}runtime_pins.py",
+    "apply",
+    "--interpreter",
+    "{env_python}",
+    "--resolution",
+    "{env:RUNTIME_RESOLUTION:lock}",
+  ],
+]
+commands = [
+  ["python", "-I", "-m", "pytest", "--no-cov", { replace = "posargs", default = ["tests"], extend = true }],
+]
+
+[tool.tox.env.pkg]
+description = "sdist and wheel metadata"
+runner = "uv-venv-lock-runner"
+skip_install = true
+dependency_groups = ["ci_deps"]
+commands_pre = []
+commands = [
+  ["uv", "build", "--no-sources", "--out-dir", "{env_tmp_dir}"],
+  ["twine", "check", "{env_tmp_dir}{/}*"],
+]

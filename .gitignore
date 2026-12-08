@@ -11,6 +11,7 @@
 !/README.md
 !/pyproject.base.toml
 !/pyproject.in.toml
+!/pyproject.lib.toml
 !/pyproject.ruff-audit.toml
 !/run.sh
 !/uv.lock

@@ -21,16 +21,17 @@ Options:
 import re
 import sys
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote
 
 import httpx
 import sh
-from docopt import docopt
 from glom import GlomError, glom
 from packaging.version import InvalidVersion, Version
 
-from ._io import TextWriter, TomlObj, argv_tail
+from ._io import TextWriter, TomlObj
+from .utils import cli
 
 if sys.version_info >= (3, 11):
     from tomllib import loads as loads_toml  # pragma: >=3.11 cover
@@ -376,36 +377,52 @@ def is_prerelease(*, metadata_path: Path = PYPROJECT) -> bool:
     return read_project_metadata(metadata_path)[1].is_prerelease
 
 
-def _s(value: object, default: str = "") -> str:
-    return default if value in (None, False) else f"{value}"
+@dataclass
+class _Cmd:
+    version: bool
+    check_ref: bool
+    release: bool
+    check_range: bool
+    base: str | None
+    head: str | None
+    check_tag: bool
+    tag: str | None
+    ref: str | None
+    check_version: bool
+    target: str | None
+    smoke: bool
+    path_or_spec: str | None
+    expected: str | None
+    smoke_index: bool
+    notes: bool
+    is_prerelease: bool
 
 
-def dispatch(argv: Sequence[str] = sys.argv) -> str:
-    raw = docopt(__doc__, argv=argv_tail(argv))
-    match raw:
-        case {"version": True}:
-            return str(check_version_metadata())
-        case {"check-ref": True, "--release": release}:
-            return f"ok {check_ref(require_release=bool(release))}"
-        case {"check-range": True, "<base>": base, "<head>": head}:
-            return f"ok {len(check_range(_s(base), _s(head, 'HEAD')))} commits"
-        case {"check-tag": True, "<tag>": tag, "--ref": ref}:
-            checked = check_tag(_s(tag) or None, ref=_s(ref, "HEAD"))
-            return f"ok v{checked} {_s(ref, 'HEAD')}"
-        case {"check-version": True, "<target>": target}:
-            version, published = check_version(_s(target))
-            state = "exists" if version in published else "unpublished"
-            return f"ok {version} {state} {_s(target)}"
-        case {"smoke": True, "<path_or_spec>": spec, "--expected": expected}:
-            return f"ok {smoke_install(_s(spec), expected=_s(expected) or None)}"
-        case {"smoke-index": True, "<target>": target}:
-            return f"ok {smoke_index(_s(target))} {_s(target)}"
-        case {"notes": True}:
-            return changelog_notes().rstrip("\n")
-        case {"is-prerelease": True}:
-            return "yes" if is_prerelease() else "no"
-        case _:
-            raise AssertionError("unhandled")
+def dispatch(args: _Cmd) -> str:
+    if args.version:
+        return str(check_version_metadata())
+    if args.check_ref:
+        return f"ok {check_ref(require_release=args.release)}"
+    if args.check_range:
+        return f"ok {len(check_range(args.base or '', args.head or 'HEAD'))} commits"
+    if args.check_tag:
+        ref = args.ref or "HEAD"
+        return f"ok v{check_tag(args.tag, ref=ref)} {ref}"
+    if args.check_version:
+        target = args.target or ""
+        version, published = check_version(target)
+        state = "exists" if version in published else "unpublished"
+        return f"ok {version} {state} {target}"
+    if args.smoke:
+        return f"ok {smoke_install(args.path_or_spec or '', expected=args.expected or None)}"
+    if args.smoke_index:
+        target = args.target or ""
+        return f"ok {smoke_index(target)} {target}"
+    if args.notes:
+        return changelog_notes().rstrip("\n")
+    if args.is_prerelease:
+        return "yes" if is_prerelease() else "no"
+    raise AssertionError(args)
 
 
 def main(
@@ -414,8 +431,10 @@ def main(
     stdout: TextWriter = sys.stdout,
     stderr: TextWriter = sys.stderr,
 ) -> int:
+    if not (args := cli(__doc__, argv, _Cmd)):
+        return 2
     try:
-        print(dispatch(argv), file=stdout)
+        print(dispatch(args), file=stdout)
     except Exception as error:
         print(f"error: {error}", file=stderr)
         return 1
